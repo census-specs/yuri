@@ -302,7 +302,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
         const clearStrike = window.setTimeout(() => {
           setStrikeOverlay((curr) => (curr?.key === strikeKey ? null : curr));
-        }, 720);
+        }, 1080);
         timersRef.current.push(clearStrike);
 
         const affHex = AFFINITY_META[info.attackerAffinity].colorHex;
