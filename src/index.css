@@ -651,3 +651,451 @@
 .yori-strike-advantage { border-color: #FFE08A !important; box-shadow: 0 0 22px #FFD561, 0 0 44px rgba(255,190,60,.75) !important; }
 .yori-strike-resisted { filter: saturate(.65); box-shadow: 0 0 14px rgba(124,192,255,.55) !important; }
 @media (prefers-reduced-motion: reduce) { .yori-strike-path { animation: none !important; stroke-dasharray: none; stroke-dashoffset: 0; } }
+
+
+/* ==========================================================
+   YORI — ANIMATIONS CINÉMATIQUES (INVOCATION, PIOCHE, COMBAT)
+   ========================================================== */
+
+/* Une invocation doit se lire comme une apparition, pas comme un simple zoom. */
+@keyframes yori-card-summon-cinematic {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) translate3d(0, 34px, 0) rotateX(32deg) scale(.48);
+    filter: brightness(2.8) saturate(1.8) blur(5px);
+    box-shadow: 0 0 0 rgba(255,213,97,0);
+  }
+  22% {
+    opacity: 1;
+    transform: perspective(700px) translate3d(0, -13px, 0) rotateX(-8deg) scale(1.12);
+    filter: brightness(2.2) saturate(1.6) blur(0);
+    box-shadow: 0 0 42px rgba(255,213,97,.9);
+  }
+  42% {
+    transform: perspective(700px) translate3d(0, 5px, 0) rotateX(4deg) scale(.94);
+    filter: brightness(1.55) saturate(1.35);
+    box-shadow: 0 0 28px rgba(255,140,90,.65);
+  }
+  68% {
+    transform: perspective(700px) translate3d(0, -3px, 0) rotateX(0) scale(1.035);
+    filter: brightness(1.2) saturate(1.15);
+    box-shadow: 0 0 20px rgba(255,213,97,.45);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) translate3d(0, 0, 0) rotateX(0) scale(1);
+    filter: brightness(1) saturate(1);
+    box-shadow: none;
+  }
+}
+.animate-card-summon {
+  animation: yori-card-summon-cinematic 1120ms cubic-bezier(.16,1,.3,1) both !important;
+}
+
+/* La carte quitte le deck, s'élève au centre, marque un temps de lecture, puis rejoint la main. */
+@keyframes yori-draw-flight {
+  0% {
+    opacity: 0;
+    left: var(--draw-from-x);
+    top: var(--draw-from-y);
+    transform: translate(-50%,-50%) rotate(-16deg) scale(.62);
+    filter: brightness(1.8) blur(2px);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%,-50%) rotate(8deg) scale(1.08);
+    filter: brightness(1.4) blur(0);
+  }
+  38% {
+    left: var(--draw-mid-x);
+    top: var(--draw-mid-y);
+    transform: translate(-50%,-50%) rotate(-4deg) scale(1.22);
+    filter: brightness(1.35) drop-shadow(0 0 22px var(--draw-glow));
+  }
+  56% {
+    left: var(--draw-mid-x);
+    top: var(--draw-mid-y);
+    transform: translate(-50%,-50%) rotate(0deg) scale(1.16);
+    filter: brightness(1.2) drop-shadow(0 0 18px var(--draw-glow));
+  }
+  82% {
+    left: var(--draw-to-x);
+    top: var(--draw-to-y);
+    transform: translate(-50%,-50%) rotate(9deg) scale(.94);
+    filter: brightness(1.25) drop-shadow(0 0 14px var(--draw-glow));
+  }
+  100% {
+    opacity: 0;
+    left: var(--draw-to-x);
+    top: var(--draw-to-y);
+    transform: translate(-50%,-50%) rotate(0deg) scale(.72);
+    filter: brightness(1) blur(1px);
+  }
+}
+.yori-draw-flight {
+  pointer-events: none;
+  animation: yori-draw-flight 1480ms cubic-bezier(.16,1,.3,1) both;
+  will-change: left, top, transform, opacity, filter;
+}
+.yori-draw-flight::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border: 1px solid var(--draw-glow);
+  border-radius: 16px;
+  box-shadow: 0 0 18px var(--draw-glow), inset 0 0 14px var(--draw-glow);
+  opacity: .8;
+  animation: yori-draw-aura 680ms ease-in-out infinite alternate;
+}
+@keyframes yori-draw-aura {
+  from { opacity: .25; transform: scale(.94); }
+  to { opacity: .9; transform: scale(1.08); }
+}
+
+/* La carte attaquante s'extrait de sa case, se présente au centre puis fonce sur la cible. */
+@keyframes yori-strike-travel {
+  0% {
+    opacity: 0;
+    left: var(--from-x);
+    top: var(--from-y);
+    transform: translate(-50%,-50%) scale(.58) rotate(-12deg);
+    filter: brightness(1.4) blur(2px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%,-50%) scale(1.08) rotate(5deg);
+    filter: brightness(1.5) drop-shadow(0 0 18px var(--projectile-glow));
+  }
+  32% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%,-50%) scale(1.3) rotate(-3deg);
+    filter: brightness(1.8) drop-shadow(0 0 28px var(--projectile-glow));
+  }
+  48% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%,-50%) scale(1.22) rotate(0deg);
+    filter: brightness(1.45) drop-shadow(0 0 24px var(--projectile-glow));
+  }
+  72% {
+    opacity: 1;
+    left: var(--to-x);
+    top: var(--to-y);
+    transform: translate(-50%,-50%) scale(1.18) rotate(8deg);
+    filter: brightness(2.2) drop-shadow(0 0 32px var(--projectile-glow));
+  }
+  84% {
+    opacity: 1;
+    left: var(--to-x);
+    top: var(--to-y);
+    transform: translate(-50%,-50%) scale(.9) rotate(-5deg);
+    filter: brightness(2.5) drop-shadow(0 0 42px var(--projectile-glow));
+  }
+  100% {
+    opacity: 0;
+    left: var(--to-x);
+    top: var(--to-y);
+    transform: translate(-50%,-50%) scale(.66) rotate(14deg);
+    filter: brightness(2.8) blur(3px);
+  }
+}
+.animate-strike-travel {
+  animation: yori-strike-travel 1480ms cubic-bezier(.16,1,.3,1) both !important;
+  will-change: left, top, transform, opacity, filter;
+}
+.yori-strike-projectile {
+  transform-origin: center;
+  box-shadow: 0 0 24px var(--projectile-glow), 0 0 52px var(--projectile-glow);
+}
+.yori-strike-projectile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, transparent 15%, rgba(255,255,255,.24) 48%, transparent 75%);
+  transform: translateX(-130%);
+  animation: yori-card-sheen 560ms ease-out 120ms both;
+}
+@keyframes yori-card-sheen {
+  to { transform: translateX(130%); }
+}
+.yori-strike-advantage {
+  border-color: #FFE08A !important;
+  box-shadow: 0 0 28px #FFD561, 0 0 58px rgba(255,190,60,.8) !important;
+}
+.yori-strike-resisted {
+  filter: saturate(.68);
+  box-shadow: 0 0 16px rgba(124,192,255,.58) !important;
+}
+
+/* Impact organique : pas d'anneau ovale. Chaque affinité a sa propre silhouette. */
+@keyframes yori-element-impact-burst {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.18) rotate(-14deg); }
+  18% { opacity: 1; transform: translate(-50%,-50%) scale(1.08) rotate(4deg); }
+  46% { opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(-2deg); }
+  100% { opacity: 0; transform: translate(-50%,-50%) scale(1.52) rotate(8deg); }
+}
+.yori-element-impact {
+  width: 152px;
+  height: 152px;
+  z-index: 36;
+  filter: drop-shadow(0 0 18px var(--impact-glow));
+  animation: yori-element-impact-burst 920ms cubic-bezier(.16,1,.3,1) both;
+  will-change: transform, opacity;
+}
+.yori-impact-backblast,
+.yori-impact-core,
+.yori-impact-flame,
+.yori-impact-water,
+.yori-impact-rock,
+.yori-impact-wind,
+.yori-impact-bolt,
+.yori-impact-leaf,
+.yori-impact-ether,
+.yori-impact-spark,
+.yori-impact-dust {
+  position: absolute;
+  display: block;
+  left: 50%;
+  top: 50%;
+}
+.yori-impact-backblast {
+  width: 94px;
+  height: 94px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.92) 0 5%, var(--impact-color) 18%, transparent 72%);
+  transform: translate(-50%,-50%);
+  filter: blur(2px);
+  animation: yori-impact-backblast 620ms ease-out both;
+}
+@keyframes yori-impact-backblast {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.15); }
+  25% { opacity: 1; transform: translate(-50%,-50%) scale(1.35); }
+  100% { opacity: 0; transform: translate(-50%,-50%) scale(1.9); }
+}
+.yori-impact-core {
+  width: 36px;
+  height: 36px;
+  background: radial-gradient(circle, #fff 0 10%, var(--impact-color) 42%, transparent 75%);
+  clip-path: polygon(50% 0,61% 34%,100% 50%,62% 62%,50% 100%,38% 63%,0 50%,39% 37%);
+  transform: translate(-50%,-50%);
+  animation: yori-impact-core-burst 520ms ease-out both;
+}
+@keyframes yori-impact-core-burst {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(0); }
+  28% { opacity: 1; transform: translate(-50%,-50%) scale(1.6) rotate(35deg); }
+  100% { opacity: 0; transform: translate(-50%,-50%) scale(.5) rotate(85deg); }
+}
+
+/* FEU : langues de flammes qui montent et se séparent. */
+.yori-impact-flame {
+  width: 26px; height: 58px;
+  background: linear-gradient(to top, #FFF4B0 0%, #FFB02E 35%, #E84A1B 72%, transparent 100%);
+  clip-path: polygon(50% 100%,12% 65%,28% 42%,22% 18%,52% 0,66% 30%,90% 46%,84% 76%);
+  transform-origin: 50% 100%;
+  animation: yori-flame-burst 760ms ease-out both;
+}
+.flame-one { --flame-x: -28px; --flame-y: -12px; --flame-r: -18deg; }
+.flame-two { --flame-x: 0px; --flame-y: -25px; --flame-r: 4deg; animation-delay: 45ms; }
+.flame-three { --flame-x: 28px; --flame-y: -10px; --flame-r: 20deg; animation-delay: 90ms; }
+@keyframes yori-flame-burst {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--flame-x)),calc(-50% + var(--flame-y) + 20px)) rotate(var(--flame-r)) scale(.25); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--flame-x)),calc(-50% + var(--flame-y) - 52px)) rotate(var(--flame-r)) scale(1.18); }
+}
+.yori-impact-spark {
+  width: 5px; height: 5px; border-radius: 50%; background: #FFF3A1;
+  box-shadow: 0 0 10px #FFF3A1, 0 0 18px #FF8C35;
+  animation: yori-impact-spark 650ms ease-out both;
+}
+.spark-one { --spark-x: -38px; --spark-y: -24px; }
+.spark-two { --spark-x: 38px; --spark-y: -18px; animation-delay: 70ms; }
+@keyframes yori-impact-spark {
+  from { opacity: 0; transform: translate(-50%,-50%) scale(.2); }
+  25% { opacity: 1; }
+  to { opacity: 0; transform: translate(calc(-50% + var(--spark-x)),calc(-50% + var(--spark-y))) scale(1.8); }
+}
+
+/* EAU : gerbe de gouttes et éclaboussures en éventail. */
+.yori-impact-water {
+  width: 13px; height: 25px;
+  border-radius: 70% 30% 65% 35%;
+  background: linear-gradient(160deg,#E5FAFF 0%,#83D9FF 35%,#247CCB 100%);
+  box-shadow: 0 0 12px rgba(124,192,255,.8);
+  animation: yori-water-splash 760ms cubic-bezier(.16,1,.3,1) both;
+}
+.water-one { --water-x: -42px; --water-y: -22px; --water-r: -42deg; }
+.water-two { --water-x: -24px; --water-y: -46px; --water-r: -24deg; animation-delay: 35ms; }
+.water-three { --water-x: 0px; --water-y: -54px; --water-r: 0deg; animation-delay: 70ms; }
+.water-four { --water-x: 24px; --water-y: -46px; --water-r: 24deg; animation-delay: 35ms; }
+.water-five { --water-x: 42px; --water-y: -22px; --water-r: 42deg; animation-delay: 70ms; }
+.water-six { --water-x: 0px; --water-y: 28px; --water-r: 180deg; }
+@keyframes yori-water-splash {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(var(--water-r)); }
+  24% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--water-x)),calc(-50% + var(--water-y))) scale(1.25) rotate(var(--water-r)); }
+}
+
+/* TERRE : éclats rocheux et nuage de poussière. */
+.yori-impact-rock {
+  width: 24px; height: 22px;
+  background: linear-gradient(145deg,#E8C18D,#9B6236 65%,#55351F);
+  clip-path: polygon(50% 0,100% 35%,76% 100%,18% 86%,0 32%);
+  animation: yori-rock-burst 720ms ease-out both;
+}
+.rock-one { --rock-x: -42px; --rock-y: -30px; --rock-r: -35deg; }
+.rock-two { --rock-x: 38px; --rock-y: -34px; --rock-r: 42deg; animation-delay: 40ms; }
+.rock-three { --rock-x: -26px; --rock-y: 30px; --rock-r: 24deg; animation-delay: 70ms; }
+.rock-four { --rock-x: 30px; --rock-y: 32px; --rock-r: -28deg; animation-delay: 100ms; }
+@keyframes yori-rock-burst {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(0); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--rock-x)),calc(-50% + var(--rock-y))) scale(1.25) rotate(var(--rock-r)); }
+}
+.yori-impact-dust {
+  width: 82px; height: 26px; border-radius: 50%;
+  background: radial-gradient(ellipse,rgba(221,174,112,.72),transparent 72%);
+  animation: yori-earth-dust 680ms ease-out both;
+}
+@keyframes yori-earth-dust {
+  from { opacity: 0; transform: translate(-50%,-50%) scale(.3); }
+  35% { opacity: .8; }
+  to { opacity: 0; transform: translate(-50%,-50%) scale(1.8); }
+}
+
+/* AIR : lames de vent courbes qui balayent l'écran. */
+.yori-impact-wind {
+  width: 78px; height: 18px;
+  border-top: 4px solid #E8FAFF;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 7px #8CD4FF);
+  animation: yori-wind-sweep 680ms ease-out both;
+}
+.wind-one { --wind-r: -34deg; --wind-x: -8px; --wind-y: -28px; }
+.wind-two { --wind-r: 18deg; --wind-x: 8px; --wind-y: 0px; animation-delay: 60ms; }
+.wind-three { --wind-r: 48deg; --wind-x: 0px; --wind-y: 26px; animation-delay: 110ms; }
+@keyframes yori-wind-sweep {
+  0% { opacity: 0; transform: translate(-50%,-50%) translateX(-42px) rotate(var(--wind-r)) scaleX(.15); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--wind-x)),calc(-50% + var(--wind-y))) rotate(var(--wind-r)) scaleX(1.45); }
+}
+
+/* FOUDRE : éclairs anguleux, blancs au coeur et jaunes sur les bords. */
+.yori-impact-bolt {
+  width: 30px; height: 72px;
+  background: linear-gradient(90deg,#FFF 0%,#FFF4A3 38%,#FFD21F 72%,#FFF 100%);
+  clip-path: polygon(58% 0,18% 48%,43% 48%,25% 100%,84% 39%,57% 39%);
+  filter: drop-shadow(0 0 8px #FFE14D);
+  animation: yori-bolt-flash 540ms steps(2,end) both;
+}
+.bolt-one { --bolt-x: -28px; --bolt-y: -8px; --bolt-r: -20deg; }
+.bolt-two { --bolt-x: 0px; --bolt-y: -12px; --bolt-r: 8deg; animation-delay: 45ms; }
+.bolt-three { --bolt-x: 28px; --bolt-y: 4px; --bolt-r: 22deg; animation-delay: 90ms; }
+@keyframes yori-bolt-flash {
+  0% { opacity: 0; transform: translate(-50%,-50%) rotate(var(--bolt-r)) scale(.15); }
+  18% { opacity: 1; transform: translate(-50%,-50%) rotate(var(--bolt-r)) scale(1.18); }
+  55% { opacity: .25; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--bolt-x)),calc(-50% + var(--bolt-y))) rotate(var(--bolt-r)) scale(.8); }
+}
+
+/* VÉGÉTATION : feuilles projetées et lianes lumineuses. */
+.yori-impact-leaf {
+  width: 18px; height: 34px;
+  border-radius: 100% 0 100% 0;
+  background: linear-gradient(145deg,#D7FF9B,#58B65B 55%,#1E6537);
+  box-shadow: 0 0 10px rgba(174,232,136,.7);
+  animation: yori-leaf-burst 820ms ease-out both;
+}
+.leaf-one { --leaf-x: -46px; --leaf-y: -28px; --leaf-r: -54deg; }
+.leaf-two { --leaf-x: 42px; --leaf-y: -32px; --leaf-r: 48deg; animation-delay: 45ms; }
+.leaf-three { --leaf-x: -34px; --leaf-y: 34px; --leaf-r: 38deg; animation-delay: 80ms; }
+.leaf-four { --leaf-x: 34px; --leaf-y: 36px; --leaf-r: -42deg; animation-delay: 120ms; }
+@keyframes yori-leaf-burst {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.15) rotate(0); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--leaf-x)),calc(-50% + var(--leaf-y))) scale(1.2) rotate(var(--leaf-r)); }
+}
+
+/* ÉTHER : éclats prismatiques et fragments géométriques. */
+.yori-impact-ether {
+  width: 34px; height: 34px;
+  border: 2px solid #E8C9FF;
+  background: linear-gradient(135deg,rgba(255,255,255,.8),rgba(199,146,234,.18));
+  clip-path: polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);
+  box-shadow: 0 0 16px #C792EA;
+  animation: yori-ether-shard 820ms ease-out both;
+}
+.ether-one { --ether-x: -40px; --ether-y: -28px; --ether-r: -24deg; }
+.ether-two { --ether-x: 38px; --ether-y: -30px; --ether-r: 32deg; animation-delay: 45ms; }
+.ether-three { --ether-x: -34px; --ether-y: 32px; --ether-r: 48deg; animation-delay: 90ms; }
+.ether-four { --ether-x: 36px; --ether-y: 34px; --ether-r: -42deg; animation-delay: 130ms; }
+@keyframes yori-ether-shard {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.12) rotate(0); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--ether-x)),calc(-50% + var(--ether-y))) scale(1.1) rotate(var(--ether-r)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yori-draw-flight,
+  .yori-element-impact,
+  .yori-impact-backblast,
+  .yori-impact-core,
+  .yori-impact-flame,
+  .yori-impact-water,
+  .yori-impact-rock,
+  .yori-impact-wind,
+  .yori-impact-bolt,
+  .yori-impact-leaf,
+  .yori-impact-ether,
+  .yori-impact-spark,
+  .yori-impact-dust {
+    animation-duration: 1ms !important;
+  }
+}
+
+
+/* L'éclair suit le mouvement de la carte et éclate au moment du contact. */
+@keyframes yori-lightning-arc {
+  0% { stroke-dasharray: 0 220; stroke-dashoffset: 220; opacity: 0; }
+  24% { opacity: .25; }
+  62% { stroke-dasharray: 220 0; stroke-dashoffset: 0; opacity: 1; }
+  82% { opacity: .9; }
+  100% { stroke-dasharray: 220 0; stroke-dashoffset: 0; opacity: 0; }
+}
+.yori-strike-path {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: yori-lightning-arc 1120ms ease-out 260ms both !important;
+  filter: drop-shadow(0 0 6px #FFF3A1) drop-shadow(0 0 14px #FFE14D);
+}
+
+
+/* Les particules doivent naître au contact, pas avant l'arrivée de la carte. */
+.yori-element-impact > span {
+  animation-delay: var(--impact-delay, 930ms);
+}
+.yori-element-impact .flame-two,
+.yori-element-impact .water-four,
+.yori-element-impact .leaf-two,
+.yori-element-impact .bolt-two,
+.yori-element-impact .ether-two,
+.yori-element-impact .spark-two {
+  animation-delay: calc(var(--impact-delay, 930ms) + 45ms);
+}
+.yori-element-impact .flame-three,
+.yori-element-impact .water-five,
+.yori-element-impact .leaf-three,
+.yori-element-impact .bolt-three,
+.yori-element-impact .ether-three {
+  animation-delay: calc(var(--impact-delay, 930ms) + 90ms);
+}
+.yori-element-impact .water-two,
+.yori-element-impact .water-six,
+.yori-element-impact .rock-three,
+.yori-element-impact .leaf-four,
+.yori-element-impact .ether-four {
+  animation-delay: calc(var(--impact-delay, 930ms) + 70ms);
+}
+.yori-element-impact .rock-four {
+  animation-delay: calc(var(--impact-delay, 930ms) + 100ms);
+}

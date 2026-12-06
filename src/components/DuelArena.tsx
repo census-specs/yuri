@@ -99,6 +99,8 @@ interface CenterDamageState {
 interface DrawAnimState {
   key: number;
   side: 'player' | 'ai';
+  cardId: string | null;
+  cardUid: string | null;
 }
 
 const LANE_X = ['18%', '50%', '82%'] as const;
@@ -214,15 +216,27 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
       const prev = duelRef.current;
       const next = outcome.state;
 
-      // Animation de pioche (deck -> main)
-      if (next.player.deck.length < prev.player.deck.length && next.player.hand.length > prev.player.hand.length) {
-        const dKey = Date.now() + 11;
-        setDrawAnim({ key: dKey, side: 'player' });
+      // Pioche animée des deux côtés : on identifie précisément la carte qui vient d'entrer en main.
+      (['player', 'ai'] as const).forEach((side) => {
+        const didDraw =
+          next[side].deck.length < prev[side].deck.length &&
+          next[side].hand.length > prev[side].hand.length;
+        if (!didDraw) return;
+        const drawnCard =
+          next[side].hand.find((card) => !prev[side].hand.some((oldCard) => oldCard.uid === card.uid)) ??
+          next[side].hand[next[side].hand.length - 1];
+        const dKey = Date.now() + (side === 'player' ? 11 : 17);
+        setDrawAnim({
+          key: dKey,
+          side,
+          cardId: drawnCard?.cardId ?? null,
+          cardUid: drawnCard?.uid ?? null,
+        });
         const dt = window.setTimeout(() => {
-          setDrawAnim((c) => (c?.key === dKey ? null : c));
-        }, 560);
+          setDrawAnim((current) => (current?.key === dKey ? null : current));
+        }, 1580);
         timersRef.current.push(dt);
-      }
+      });
 
       // Impulsion Monde des Ancêtres si une carte rejoint/quitte ou un Ancêtre agit
       if (
@@ -247,7 +261,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           const nextF = next[side].fighters[i];
 
           if (nextF && (!prevF || prevF.uid !== nextF.uid)) {
-            triggerSlotAnim(`${side}_f_${i}`, 'animate-card-summon', 440);
+            triggerSlotAnim(`${side}_f_${i}`, 'animate-card-summon', 1260);
           } else if (prevF && nextF && prevF.uid === nextF.uid) {
             if (prevF.cardId !== nextF.cardId) {
               triggerSlotAnim(`${side}_f_${i}`, 'animate-evolution-burst', 760);
@@ -298,11 +312,11 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
         const strikeKey = Date.now() + Math.floor(Math.random() * 1000);
         setStrikeOverlay({ key: strikeKey, info, fromX, fromY, toX, toY });
-        lastStepDelayRef.current = 1240;
+        lastStepDelayRef.current = 2420;
 
         const clearStrike = window.setTimeout(() => {
           setStrikeOverlay((curr) => (curr?.key === strikeKey ? null : curr));
-        }, 1080);
+        }, 1940);
         timersRef.current.push(clearStrike);
 
         const affHex = AFFINITY_META[info.attackerAffinity].colorHex;
@@ -328,12 +342,12 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
           const clearDmg = window.setTimeout(() => {
             setCenterDamage((curr) => (curr?.key === dmgKey ? null : curr));
-          }, 1050);
+          }, 1320);
           const clearShake = window.setTimeout(() => {
             setShake((p) => ({ ...p, intensity: 'none' }));
           }, 560);
           timersRef.current.push(clearDmg, clearShake);
-        }, 180);
+        }, 1030);
         timersRef.current.push(impactTimer);
       } else {
         lastStepDelayRef.current = 680;
@@ -838,14 +852,14 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         ))}
       </div>
 
-      {/* COUCHE D'ANIMATION D'ATTAQUE : SIGNATURE PAR AFFINITÉ + CARTE VOLANTE */}
+      {/* ATTAQUE CINÉMATIQUE : la carte quitte son emplacement, marque une pause au centre, puis percute sa cible. */}
       {strikeOverlay && strikeAttackerCard ? (
         <div
           key={strikeOverlay.key}
           className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
         >
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
-            {strikeAff === 'FOUDRE' ? (
+          {strikeAff === 'FOUDRE' ? (
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
               <polyline
                 points={buildLightningPoints(
                   strikeOverlay.fromX,
@@ -855,49 +869,15 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 )}
                 fill="none"
                 className="yori-strike-path"
-                stroke="#FFE14D"
-                strokeWidth="1.6"
+                stroke="#FFF3A1"
+                strokeWidth="2.8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-            ) : (
-              <line
-                x1={strikeOverlay.fromX}
-                y1={strikeOverlay.fromY}
-                x2={strikeOverlay.toX}
-                y2={strikeOverlay.toY}
-                className="yori-strike-path"
-                stroke={strikeAffColor}
-                strokeWidth={strikeAff === 'TERRE' ? '2.2' : '1.4'}
-                strokeLinecap="round"
-                strokeDasharray={strikeAff === 'AIR' ? '3 2' : strikeAff === 'EAU' ? '5 2' : undefined}
-                opacity="0.92"
-              />
-            )}
-            <circle
-              cx={strikeOverlay.toX}
-              cy={strikeOverlay.toY}
-              r={strikeAff === 'EAU' ? '9' : '7'}
-              fill="none"
-              stroke={strikeAffColor}
-              strokeWidth="0.9"
-              opacity="0.85"
-            />
-            {strikeAff === 'ETHER' ? (
-              <circle
-                cx={strikeOverlay.toX}
-                cy={strikeOverlay.toY}
-                r="11"
-                fill="none"
-                stroke="#FFD561"
-                strokeWidth="0.5"
-                strokeDasharray="2 2"
-                opacity="0.85"
-              />
-            ) : null}
-          </svg>
+            </svg>
+          ) : null}
 
-          {/* Impact élémentaire au point de contact : l'effet dépend réellement de l'affinité et de l'issue du duel. */}
+          {/* Explosion dessinée en silhouettes élémentaires, jamais en cercle générique. */}
           <div
             className={`yori-element-impact yori-impact-${strikeAff.toLowerCase()} yori-impact-${strikeOverlay.info.impactTier.toLowerCase()}`}
             style={{
@@ -905,16 +885,65 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               top: strikeOverlay.toY,
               '--impact-color': strikeAffColor,
               '--impact-glow': AFFINITY_META[strikeAff].glowHex,
-              animationDelay: '360ms',
+              '--impact-delay': '930ms',
+              animationDelay: '930ms',
             } as React.CSSProperties}
             aria-hidden="true"
           >
-            <span className="yori-impact-ring" />
+            <span className="yori-impact-backblast" />
             <span className="yori-impact-core" />
-            <span className="yori-impact-fragment yori-fragment-one" />
-            <span className="yori-impact-fragment yori-fragment-two" />
-            <span className="yori-impact-fragment yori-fragment-three" />
-            <span className="yori-impact-fragment yori-fragment-four" />
+            {strikeAff === 'FEU' ? (
+              <>
+                <span className="yori-impact-flame flame-one" />
+                <span className="yori-impact-flame flame-two" />
+                <span className="yori-impact-flame flame-three" />
+                <span className="yori-impact-spark spark-one" />
+                <span className="yori-impact-spark spark-two" />
+              </>
+            ) : strikeAff === 'EAU' ? (
+              <>
+                <span className="yori-impact-water water-one" />
+                <span className="yori-impact-water water-two" />
+                <span className="yori-impact-water water-three" />
+                <span className="yori-impact-water water-four" />
+                <span className="yori-impact-water water-five" />
+                <span className="yori-impact-water water-six" />
+              </>
+            ) : strikeAff === 'TERRE' ? (
+              <>
+                <span className="yori-impact-rock rock-one" />
+                <span className="yori-impact-rock rock-two" />
+                <span className="yori-impact-rock rock-three" />
+                <span className="yori-impact-rock rock-four" />
+                <span className="yori-impact-dust" />
+              </>
+            ) : strikeAff === 'AIR' ? (
+              <>
+                <span className="yori-impact-wind wind-one" />
+                <span className="yori-impact-wind wind-two" />
+                <span className="yori-impact-wind wind-three" />
+              </>
+            ) : strikeAff === 'FOUDRE' ? (
+              <>
+                <span className="yori-impact-bolt bolt-one" />
+                <span className="yori-impact-bolt bolt-two" />
+                <span className="yori-impact-bolt bolt-three" />
+              </>
+            ) : strikeAff === 'VEGETATION' ? (
+              <>
+                <span className="yori-impact-leaf leaf-one" />
+                <span className="yori-impact-leaf leaf-two" />
+                <span className="yori-impact-leaf leaf-three" />
+                <span className="yori-impact-leaf leaf-four" />
+              </>
+            ) : (
+              <>
+                <span className="yori-impact-ether ether-one" />
+                <span className="yori-impact-ether ether-two" />
+                <span className="yori-impact-ether ether-three" />
+                <span className="yori-impact-ether ether-four" />
+              </>
+            )}
           </div>
 
           <div
@@ -924,11 +953,12 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 '--from-y': strikeOverlay.fromY,
                 '--to-x': strikeOverlay.toX,
                 '--to-y': strikeOverlay.toY,
+                '--projectile-glow': strikeAffColor,
                 borderColor: strikeAffColor,
-                boxShadow: `0 0 32px ${strikeAffColor}`,
+                boxShadow: `0 0 30px ${strikeAffColor}, 0 0 58px ${AFFINITY_META[strikeAff].glowHex}`,
               } as React.CSSProperties
             }
-            className={`animate-strike-travel yori-strike-projectile absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1 ${
+            className={`animate-strike-travel yori-strike-projectile absolute h-28 w-20 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1.5 shadow-2xl ${
               strikeOverlay.info.elementalRelation === 'ADVANTAGE'
                 ? 'yori-strike-advantage'
                 : strikeOverlay.info.elementalRelation === 'RESISTED'
@@ -939,7 +969,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             <CardArt
               card={strikeAttackerCard}
               affinityOverride={strikeAff}
-              className="h-14 w-full rounded-md"
+              className="h-[82px] w-full rounded-md"
             />
             <p className="mt-1 truncate text-center font-display text-[9px] font-bold text-[#F2E8D5]">
               {strikeAttackerCard.name}
@@ -948,23 +978,32 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         </div>
       ) : null}
 
-      {/* ANIMATION DE PIOCHE (DECK -> MAIN) */}
+      {/* PIOCHE CINÉMATIQUE : une vraie carte traverse l'arène avant d'entrer dans la main. */}
       {drawAnim ? (
         <div
           key={drawAnim.key}
+          className={`yori-draw-flight absolute z-30 flex h-[92px] w-[66px] items-center justify-center overflow-hidden rounded-xl border-2 border-[#D4A853]/80 bg-[#172033] p-1 shadow-2xl ${drawAnim.side === 'ai' ? 'yori-draw-ai' : 'yori-draw-player'}`}
           style={
             {
-              '--draw-from-x': '-115px',
-              '--draw-from-y': '-48px',
-              '--draw-mid-y': '-28px',
+              '--draw-from-x': '10%',
+              '--draw-from-y': drawAnim.side === 'ai' ? '10%' : '79%',
+              '--draw-mid-x': '50%',
+              '--draw-mid-y': '45%',
+              '--draw-to-x': '50%',
+              '--draw-to-y': drawAnim.side === 'ai' ? '10%' : '91%',
+              '--draw-glow': drawAnim.side === 'ai' ? '#7CC0FF' : '#FFD561',
             } as React.CSSProperties
           }
-          className="animate-draw-arc pointer-events-none absolute bottom-12 left-1/2 z-30 flex h-20 w-14 -translate-x-1/2 items-center justify-center rounded-xl border border-[#D4A853]/70 bg-gradient-to-b from-[#232D42] to-[#131926] shadow-2xl"
+          aria-hidden="true"
         >
-          <svg viewBox="0 0 48 48" className="h-6 w-6 opacity-90" aria-hidden="true">
-            <polygon points="24,4 44,24 24,44 4,24" fill="none" stroke="#D4A853" strokeWidth="2.5" />
-            <circle cx="24" cy="24" r="5" fill="#4D78B8" stroke="#FFD561" strokeWidth="1.5" />
-          </svg>
+          {drawAnim.side === 'player' && drawAnim.cardId && CARD_MAP[drawAnim.cardId] ? (
+            <CardArt card={CARD_MAP[drawAnim.cardId]} className="h-full w-full rounded-md" />
+          ) : (
+            <svg viewBox="0 0 48 48" className="h-9 w-9 opacity-90" aria-hidden="true">
+              <polygon points="24,4 44,24 24,44 4,24" fill="none" stroke="#D4A853" strokeWidth="2.5" />
+              <circle cx="24" cy="24" r="5" fill="#4D78B8" stroke="#FFD561" strokeWidth="1.5" />
+            </svg>
+          )}
         </div>
       ) : null}
 
@@ -1756,10 +1795,14 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               <motion.div
                 key={inst.uid}
                 layout
-                initial={{ opacity: 0, y: 18, scale: 0.86 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -20, scale: 0.84 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                initial={{ opacity: 0, y: 26, scale: 0.78, rotate: -7 }}
+                animate={
+                  drawAnim?.side === 'player' && drawAnim.cardUid === inst.uid
+                    ? { opacity: 0, y: 18, scale: 0.82, rotate: -5 }
+                    : { opacity: 1, y: 0, scale: 1, rotate: 0 }
+                }
+                exit={{ opacity: 0, y: -24, scale: 0.82 }}
+                transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
                 className="shrink-0"
               >
                 <CardView
