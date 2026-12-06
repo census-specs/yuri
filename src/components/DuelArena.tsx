@@ -854,6 +854,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   strikeOverlay.toY
                 )}
                 fill="none"
+                className="yori-strike-path"
                 stroke="#FFE14D"
                 strokeWidth="1.6"
                 strokeLinecap="round"
@@ -865,6 +866,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 y1={strikeOverlay.fromY}
                 x2={strikeOverlay.toX}
                 y2={strikeOverlay.toY}
+                className="yori-strike-path"
                 stroke={strikeAffColor}
                 strokeWidth={strikeAff === 'TERRE' ? '2.2' : '1.4'}
                 strokeLinecap="round"
@@ -926,7 +928,13 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 boxShadow: `0 0 32px ${strikeAffColor}`,
               } as React.CSSProperties
             }
-            className="animate-strike-travel absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1"
+            className={`animate-strike-travel yori-strike-projectile absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1 ${
+              strikeOverlay.info.elementalRelation === 'ADVANTAGE'
+                ? 'yori-strike-advantage'
+                : strikeOverlay.info.elementalRelation === 'RESISTED'
+                ? 'yori-strike-resisted'
+                : ''
+            }`}
           >
             <CardArt
               card={strikeAttackerCard}
