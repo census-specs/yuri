@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AFFINITY_META, FAMILY_LABELS } from '../data/affinities';
-import { ACTIVATABLE_SUPPORT_IDS, ASSETS, CARD_MAP } from '../data/cards';
+import { ASSETS, CARD_MAP } from '../data/cards';
 import {
   AttackVisualInfo,
   EngineActionOutcome,
@@ -49,6 +49,15 @@ import {
 } from '../utils/feedback';
 import { CardArt, renderAffinitySymbol } from './CardArt';
 import { CardView } from './CardView';
+import {
+  ElementBurst,
+  ElementRings,
+  FloatLabel,
+  SealGlyph,
+  ShatterShards,
+  ShieldGuard,
+  SlashArc,
+} from './ElementBurst';
 
 interface DuelArenaProps {
   initialState: DuelState;
@@ -432,10 +441,8 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
     return { id: guidedDirective.id, ...guidedDirective.briefing };
   }, [guidedDirective, acknowledgedBriefingIds, strikeOverlay, centerDamage, duel.winner]);
 
-  // Le tuteur passif s'appuie sur getActiveTutorialStep, qui filtre déjà sur
-  // duel.tutorialEnabled. L'ancien ternaire inversé rendait ce bandeau inerte.
   const activeTutorial = useMemo(
-    () => getActiveTutorialStep(duel, tutorialSteps),
+    () => (duel.tutorialEnabled ? null : getActiveTutorialStep(duel, tutorialSteps)),
     [duel, tutorialSteps]
   );
 
@@ -644,93 +651,63 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
       <div className="pointer-events-none absolute inset-0 z-30 overflow-visible">
         {matches.map((v) => {
           const affColor = v.affinity ? AFFINITY_META[v.affinity].colorHex : '#D4A853';
+          const seed = Math.abs(
+            v.id.split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7)
+          );
 
           if (v.kind === 'SHIELD_BLOCK') {
-            return (
-              <div
-                key={v.id}
-                className="animate-shield-block absolute left-1/2 top-1/2 flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#7CC0FF] bg-[#3B82C4]/25 shadow-[0_0_24px_rgba(124,192,255,0.65)]"
-              >
-                <Shield className="h-8 w-8 text-[#B9E2FF]" />
-              </div>
-            );
+            return <ShieldGuard key={v.id} colorHex="#7CC0FF" />;
           }
 
           if (v.kind === 'SHATTER') {
-            return (
-              <div
-                key={v.id}
-                style={{
-                  borderColor: affColor,
-                  boxShadow: `0 0 24px ${affColor}`,
-                }}
-                className="animate-shatter-burst absolute left-1/2 top-1/2 h-16 w-16 rounded-lg border-2 border-dashed bg-white/15"
-              />
-            );
+            return <ShatterShards key={v.id} colorHex={affColor} seed={seed} />;
           }
 
           if (v.kind === 'SHOCKWAVE' || v.kind === 'EVOLUTION' || v.kind === 'EVENT') {
             return (
-              <div
+              <ElementRings
                 key={v.id}
-                style={{
-                  borderColor: v.kind === 'EVOLUTION' ? '#FFD561' : affColor,
-                  backgroundColor: `${affColor}2E`,
-                  boxShadow: `0 0 26px ${affColor}70`,
-                }}
-                className="animate-shockwave absolute left-1/2 top-1/2 h-16 w-16 rounded-full border-2"
+                colorHex={v.kind === 'EVOLUTION' ? '#FFD561' : affColor}
+                glowHex={v.kind === 'EVOLUTION' ? 'rgba(255,213,97,0.55)' : affColor}
+                dashed={v.kind === 'EVENT'}
               />
             );
           }
 
           if (v.kind === 'SUPPORT' || v.kind === 'ARTIFACT' || v.kind === 'ANCESTOR') {
-            return (
-              <div
-                key={v.id}
-                style={{
-                  borderColor: affColor,
-                  backgroundColor: `${affColor}26`,
-                }}
-                className="animate-shockwave absolute left-1/2 top-1/2 h-12 w-12 rounded-full border-2"
-              />
-            );
+            return <ElementRings key={v.id} colorHex={affColor} glowHex={affColor} compact />;
           }
 
           if (v.kind === 'SLASH') {
-            return (
-              <div
-                key={v.id}
-                style={{
-                  boxShadow: `0 0 22px ${affColor}`,
-                  backgroundImage: `linear-gradient(90deg, transparent, ${affColor}, #FFF4D9)`,
-                }}
-                className="animate-slash absolute left-1/2 top-1/2 h-2.5 w-24 rounded-full"
-              />
-            );
+            return <SlashArc key={v.id} colorHex={affColor} seed={seed} />;
           }
 
           if (v.kind === 'TRAP_FLASH') {
+            return <SealGlyph key={v.id} />;
+          }
+
+          if (v.kind === 'DAMAGE' && v.affinity) {
             return (
-              <div
+              <ElementBurst
                 key={v.id}
-                className="animate-shockwave absolute left-1/2 top-1/2 h-16 w-16 rounded-full border-2 border-[#7CC0FF] bg-[#3B82C4]/35"
+                affinity={v.affinity}
+                colorHex={affColor}
+                glowHex={AFFINITY_META[v.affinity].glowHex}
+                secondaryHex={AFFINITY_META[v.affinity].secondaryHex}
+                tier="LIGHT"
+                seed={seed}
+                compact
               />
             );
           }
 
           return (
-            <div
+            <FloatLabel
               key={v.id}
-              className={`animate-float-damage absolute left-1/2 top-1/3 rounded-md border px-2 py-0.5 font-mono-num text-xs font-bold shadow-lg ${
-                v.kind === 'HEAL'
-                  ? 'border-[#9AB87A]/50 bg-[#18291A]/95 text-[#AEE888]'
-                  : v.kind === 'BREATH'
-                  ? 'border-[#D4A853]/50 bg-[#2A2018]/95 text-[#FFD561]'
-                  : 'border-[#FF8C5A]/50 bg-[#3A140E]/95 text-[#FF9E7D]'
-              }`}
-            >
-              {v.label}
-            </div>
+              label={v.label ?? ''}
+              colorHex={affColor}
+              kind={v.kind === 'HEAL' ? 'heal' : v.kind === 'BREATH' ? 'breath' : 'damage'}
+            />
           );
         })}
       </div>
@@ -879,73 +856,22 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             </svg>
           ) : null}
 
-          {/* Explosion dessinée en silhouettes élémentaires, jamais en cercle générique. */}
+          {/* Explosion élémentaire en SVG animé : chaque affinité a sa scène dédiée. */}
           <div
-            className={`yori-element-impact yori-impact-${strikeAff.toLowerCase()} yori-impact-${strikeOverlay.info.impactTier.toLowerCase()}`}
-            style={{
-              left: strikeOverlay.toX,
-              top: strikeOverlay.toY,
-              '--impact-color': strikeAffColor,
-              '--impact-glow': AFFINITY_META[strikeAff].glowHex,
-              '--impact-delay': '930ms',
-              animationDelay: '930ms',
-            } as React.CSSProperties}
+            className="absolute z-36"
+            style={{ left: strikeOverlay.toX, top: strikeOverlay.toY }}
             aria-hidden="true"
           >
-            <span className="yori-impact-backblast" />
-            <span className="yori-impact-core" />
-            {strikeAff === 'FEU' ? (
-              <>
-                <span className="yori-impact-flame flame-one" />
-                <span className="yori-impact-flame flame-two" />
-                <span className="yori-impact-flame flame-three" />
-                <span className="yori-impact-spark spark-one" />
-                <span className="yori-impact-spark spark-two" />
-              </>
-            ) : strikeAff === 'EAU' ? (
-              <>
-                <span className="yori-impact-water water-one" />
-                <span className="yori-impact-water water-two" />
-                <span className="yori-impact-water water-three" />
-                <span className="yori-impact-water water-four" />
-                <span className="yori-impact-water water-five" />
-                <span className="yori-impact-water water-six" />
-              </>
-            ) : strikeAff === 'TERRE' ? (
-              <>
-                <span className="yori-impact-rock rock-one" />
-                <span className="yori-impact-rock rock-two" />
-                <span className="yori-impact-rock rock-three" />
-                <span className="yori-impact-rock rock-four" />
-                <span className="yori-impact-dust" />
-              </>
-            ) : strikeAff === 'AIR' ? (
-              <>
-                <span className="yori-impact-wind wind-one" />
-                <span className="yori-impact-wind wind-two" />
-                <span className="yori-impact-wind wind-three" />
-              </>
-            ) : strikeAff === 'FOUDRE' ? (
-              <>
-                <span className="yori-impact-bolt bolt-one" />
-                <span className="yori-impact-bolt bolt-two" />
-                <span className="yori-impact-bolt bolt-three" />
-              </>
-            ) : strikeAff === 'VEGETATION' ? (
-              <>
-                <span className="yori-impact-leaf leaf-one" />
-                <span className="yori-impact-leaf leaf-two" />
-                <span className="yori-impact-leaf leaf-three" />
-                <span className="yori-impact-leaf leaf-four" />
-              </>
-            ) : (
-              <>
-                <span className="yori-impact-ether ether-one" />
-                <span className="yori-impact-ether ether-two" />
-                <span className="yori-impact-ether ether-three" />
-                <span className="yori-impact-ether ether-four" />
-              </>
-            )}
+            <ElementBurst
+              affinity={strikeAff}
+              colorHex={strikeAffColor}
+              glowHex={AFFINITY_META[strikeAff].glowHex}
+              secondaryHex={AFFINITY_META[strikeAff].secondaryHex}
+              tier={strikeOverlay.info.impactTier}
+              delayMs={930}
+              seed={strikeOverlay.key % 100000}
+              blocked={Boolean(strikeOverlay.info.blockedByDefense)}
+            />
           </div>
 
           <div
@@ -1029,6 +955,27 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   ? `${centerDamage.affinityColor}38`
                   : 'rgba(212,168,83,0.2)',
               }}
+            />
+            {/* Vignette colorée qui plonge l'arène dans l'élément de l'attaque. */}
+            <motion.div
+              className="absolute inset-0"
+              style={{
+                background: centerDamage.isBlocked
+                  ? 'radial-gradient(circle at 50% 46%, rgba(124,192,255,0.4) 0%, rgba(20,16,14,0.55) 72%)'
+                  : `radial-gradient(circle at 50% 46%, ${centerDamage.affinityColor}55 0%, rgba(20,16,14,0.55) 72%)`,
+              }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 0.95, 0] }}
+              transition={{ duration: 0.72, ease: 'easeOut' }}
+            />
+            {/* Explosion élémentaire synchronisée derrière le chiffre. */}
+            <ElementBurst
+              affinity={centerDamage.affinity}
+              colorHex={centerDamage.affinityColor}
+              glowHex={AFFINITY_META[centerDamage.affinity].glowHex}
+              secondaryHex={AFFINITY_META[centerDamage.affinity].secondaryHex}
+              tier={centerDamage.impactTier}
+              seed={centerDamage.key % 100000}
             />
             <motion.div
               initial={{ scale: 0.4, opacity: 0 }}
@@ -1586,3 +1533,66 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 <CardView
                   cardId={fighter.cardId}
                   size="board"
+                  posture={fighter.posture}
+                  affinityOverride={fighter.affinity}
+                  effectiveAtk={eff.atk}
+                  effectiveDef={eff.def}
+                  awakened={fighter.awakened}
+                  canEvolve={evoReady}
+                  selected={
+                    selectedAttackerSlot === idx ||
+                    selectedBoardFighterSlot === idx ||
+                    isSacrificeChosen
+                  }
+                  canAttack={readyToAttack}
+                  isTargetable={isSacrificeCandidate && !isSacrificeChosen}
+                  guidedHighlight={isGuidedFighterHighlight}
+                  guidedDimmed={isGuidedFighterDimmed}
+                  animClass={slotAnims[`player_f_${idx}`] ?? ''}
+                  onClick={() => handleClickPlayerFighterSlot(idx)}
+                />
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 6. LIGNE ARRIÈRE JOUEUR : 2 Pièges · 2 Soutiens · 1 Artefact (30px) */}
+      <div className="relative z-10 grid h-[30px] shrink-0 grid-cols-5 gap-1">
+        {duel.player.traps.map((trap, idx) => (
+          <button
+            key={`pl_t_${idx}`}
+            type="button"
+            disabled={!trap || Boolean(guidedDirective)}
+            onClick={() => trap && setInspectedCardId(trap.cardId)}
+            className={`flex items-center justify-center rounded-lg border px-1 shadow-inner transition-colors ${
+              trap
+                ? `border-[#4D78B8]/70 bg-gradient-to-b from-[#1D283B] to-[#141C2B] ${slotAnims[`player_t_${idx}`] ?? ''}`
+                : 'border-dashed border-[#4D78B8]/30 bg-[#121622]/60'
+            } ${guidedDirective && trap ? 'opacity-45' : ''}`}
+          >
+            {trap ? (
+              <span className="truncate text-[8px] font-semibold text-[#CFE0FA]">
+                {CARD_MAP[trap.cardId]?.name}
+              </span>
+            ) : (
+              <Shield className="h-3 w-3 text-[#4D78B8]/35" />
+            )}
+          </button>
+        ))}
+
+        {duel.player.supports.map((sup, idx) => {
+          const isGuidedSupTarget = Boolean(
+            sup &&
+              guidedDirective?.target.kind === 'BOARD_SUPPORT' &&
+              guidedDirective.target.slotIndex === idx
+          );
+          const isSupBlocked = Boolean(guidedDirective && !isGuidedSupTarget);
+          return (
+            <button
+              key={`pl_s_${idx}`}
+              type="button"
+              disabled={!sup || isSupBlocked}
+              onClick={() => {
+                if (!sup) return;
+                setSelectedHandIndex(null);

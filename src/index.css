@@ -134,28 +134,32 @@
    SCREEN SHAKE KEYFRAMES
    ================================ */
 @keyframes yori-shake-light {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-4px, 2px, 0); }
-  50% { transform: translate3d(4px, -3px, 0); }
-  75% { transform: translate3d(-3px, 1px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  20% { transform: translate3d(-5px, 3px, 0) rotate(-0.15deg); }
+  45% { transform: translate3d(5px, -3px, 0) rotate(0.15deg); }
+  70% { transform: translate3d(-3px, 2px, 0) rotate(-0.1deg); }
+  85% { transform: translate3d(2px, -1px, 0) rotate(0deg); }
 }
 
 @keyframes yori-shake-medium {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  15% { transform: translate3d(-8px, 5px, 0); }
-  35% { transform: translate3d(8px, -5px, 0); }
-  55% { transform: translate3d(-6px, -4px, 0); }
-  75% { transform: translate3d(5px, 4px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  12% { transform: translate3d(-9px, 6px, 0) rotate(-0.3deg); }
+  30% { transform: translate3d(9px, -6px, 0) rotate(0.3deg); }
+  48% { transform: translate3d(-7px, -4px, 0) rotate(-0.2deg); }
+  64% { transform: translate3d(6px, 5px, 0) rotate(0.2deg); }
+  80% { transform: translate3d(-3px, -2px, 0) rotate(-0.1deg); }
+  92% { transform: translate3d(2px, 1px, 0) rotate(0deg); }
 }
 
 @keyframes yori-shake-heavy {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  10% { transform: translate3d(-12px, 8px, 0) rotate(-0.9deg); }
-  22% { transform: translate3d(12px, -8px, 0) rotate(0.9deg); }
-  36% { transform: translate3d(-10px, -6px, 0) rotate(-0.6deg); }
-  50% { transform: translate3d(10px, 7px, 0) rotate(0.6deg); }
-  66% { transform: translate3d(-7px, 4px, 0) rotate(-0.3deg); }
-  82% { transform: translate3d(4px, -3px, 0) rotate(0.2deg); }
+  8% { transform: translate3d(-14px, 9px, 0) rotate(-1.1deg) scale(1.008); }
+  18% { transform: translate3d(14px, -9px, 0) rotate(1.1deg) scale(1.012); }
+  30% { transform: translate3d(-12px, -7px, 0) rotate(-0.8deg) scale(1.006); }
+  42% { transform: translate3d(12px, 8px, 0) rotate(0.8deg) scale(1.01); }
+  56% { transform: translate3d(-8px, 5px, 0) rotate(-0.45deg); }
+  70% { transform: translate3d(6px, -4px, 0) rotate(0.3deg); }
+  84% { transform: translate3d(-3px, 2px, 0) rotate(-0.12deg); }
 }
 
 /* ================================
@@ -180,17 +184,21 @@
 }
 
 @keyframes yori-attack-up {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  35% { transform: translate3d(0, -34px, 0) scale(1.12); }
-  68% { transform: translate3d(0, -14px, 0) scale(1.05); }
-  100% { transform: translate3d(0, 0, 0) scale(1); }
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
+  14% { transform: translate3d(0, 7px, 0) scale(0.96) rotate(1.5deg); filter: brightness(1.15); }
+  38% { transform: translate3d(0, -38px, 0) scale(1.16) rotate(-2.5deg); filter: brightness(1.45); }
+  60% { transform: translate3d(0, -30px, 0) scale(1.1) rotate(1.5deg); filter: brightness(1.2); }
+  82% { transform: translate3d(0, -6px, 0) scale(1.03) rotate(-0.5deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
 }
 
 @keyframes yori-attack-down {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  35% { transform: translate3d(0, 34px, 0) scale(1.12); }
-  68% { transform: translate3d(0, 14px, 0) scale(1.05); }
-  100% { transform: translate3d(0, 0, 0) scale(1); }
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
+  14% { transform: translate3d(0, -7px, 0) scale(0.96) rotate(-1.5deg); filter: brightness(1.15); }
+  38% { transform: translate3d(0, 38px, 0) scale(1.16) rotate(2.5deg); filter: brightness(1.45); }
+  60% { transform: translate3d(0, 30px, 0) scale(1.1) rotate(-1.5deg); filter: brightness(1.2); }
+  82% { transform: translate3d(0, 6px, 0) scale(1.03) rotate(0.5deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
 }
 
 @keyframes yori-strike-travel {
@@ -230,11 +238,13 @@
 }
 
 @keyframes yori-hit-recoil {
-  0% { transform: translate3d(0, 0, 0); filter: brightness(1); }
-  20% { transform: translate3d(-6px, 5px, 0) scale(0.92); filter: brightness(1.75); }
-  45% { transform: translate3d(6px, -4px, 0) scale(0.96); filter: brightness(1.3); }
-  75% { transform: translate3d(-3px, 2px, 0); }
-  100% { transform: translate3d(0, 0, 0) scale(1); filter: brightness(1); }
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); filter: brightness(1) saturate(1); }
+  12% { transform: translate3d(-9px, 6px, 0) scale(0.88) rotate(-2deg); filter: brightness(2) saturate(1.4); }
+  28% { transform: translate3d(8px, -5px, 0) scale(0.94) rotate(2deg); filter: brightness(1.5); }
+  48% { transform: translate3d(-5px, 3px, 0) scale(0.97) rotate(-1deg); filter: brightness(1.15); }
+  68% { transform: translate3d(3px, -2px, 0) scale(0.99) rotate(0.5deg); filter: brightness(1.05); }
+  84% { transform: translate3d(-1px, 1px, 0) rotate(0deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1) saturate(1); }
 }
 
 @keyframes yori-posture-shift {
