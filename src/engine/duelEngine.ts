@@ -73,6 +73,73 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 /**
+ * Poids de pioche commun au joueur et à l'IA.
+ * Les valeurs sont des poids relatifs, pas des pourcentages fixes :
+ * le nombre d'exemplaires présents dans le deck entre aussi dans la probabilité.
+ * Les decks sont tirés sans remise : une carte sortie ne peut pas ressortir.
+ */
+function getCardDrawWeight(cardId: string): number {
+  const card = CARD_MAP[cardId];
+  if (!card) return 1;
+  if (Number.isFinite(card.drawWeight) && (card.drawWeight ?? 0) > 0) {
+    return card.drawWeight as number;
+  }
+
+  const sacrificeCount = card.requiresSacrificeCount ?? 0;
+  const totalStats = (card.atk ?? 0) + (card.def ?? 0);
+
+  // Les Divinités, cartes à sacrifice multiple et cartes de très haute puissance
+  // doivent rester des tirages exceptionnels.
+  if (
+    card.family === 'DIVINITE' ||
+    sacrificeCount >= 2 ||
+    card.cost >= 8 ||
+    totalStats >= 5000
+  ) return 0.18;
+
+  // Cartes de haut niveau : puissantes, coûteuses ou nécessitant un sacrifice.
+  if (
+    card.cost >= 6 ||
+    sacrificeCount >= 1 ||
+    totalStats >= 3900
+  ) return 0.42;
+
+  // Cartes intermédiaires.
+  if (card.cost >= 4 || totalStats >= 2600) return 0.85;
+
+  // Cartes accessibles : elles constituent le socle le plus fréquent des mains.
+  return 1.6;
+}
+
+/**
+ * Mélange pondéré sans remise : à chaque position, le prochain exemplaire
+ * est choisi proportionnellement à son poids de pioche.
+ */
+function weightedShuffle<T extends { cardId: string }>(items: T[]): T[] {
+  const pool = [...items];
+  const result: T[] = [];
+
+  while (pool.length > 0) {
+    const weights = pool.map((item) => getCardDrawWeight(item.cardId));
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    let roll = Math.random() * totalWeight;
+    let selectedIndex = pool.length - 1;
+
+    for (let i = 0; i < pool.length; i += 1) {
+      roll -= weights[i];
+      if (roll <= 0) {
+        selectedIndex = i;
+        break;
+      }
+    }
+
+    result.push(pool.splice(selectedIndex, 1)[0]);
+  }
+
+  return result;
+}
+
+/**
  * Construit une main de départ équilibrée (5 cartes dont au moins 1-2 combattants
  * jouables rapidement et au plus 1 carte lourde) puis répartit le reste du deck
  * par vagues stratifiées pour éviter les séries bloquées de cartes à coût élevé.
@@ -81,7 +148,7 @@ function buildBalancedOpeningAndDeck(cardIds: string[]): {
   hand: CardInstance[];
   deck: CardInstance[];
 } {
-  const all = shuffle(
+  const all = weightedShuffle(
     cardIds
       .filter((id) => Boolean(CARD_MAP[id]))
       .map((cardId) => ({
@@ -159,7 +226,9 @@ function buildBalancedOpeningAndDeck(cardIds: string[]): {
   distributeRoundRobin(midPool, 1);
   distributeRoundRobin(heavyPool, 2);
 
-  const deck = [...shuffle(waves[0]), ...shuffle(waves[1]), ...shuffle(waves[2])];
+  // L'ordre de pioche est pondéré sur tout le reste du deck, sans remise.
+  // On ne regroupe plus les cartes fortes dans une vague susceptible d'arriver trop tôt.
+  const deck = weightedShuffle(remaining);
   return { hand: shuffle(hand), deck };
 }
 
