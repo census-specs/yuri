@@ -140,9 +140,9 @@ function weightedShuffle<T extends { cardId: string }>(items: T[]): T[] {
 }
 
 /**
- * Construit une main de départ équilibrée (5 cartes dont au moins 1-2 combattants
- * jouables rapidement et au plus 1 carte lourde) puis répartit le reste du deck
- * par vagues stratifiées pour éviter les séries bloquées de cartes à coût élevé.
+ * Construit une main de départ équilibrée (5 cartes dont jusqu'à 2 combattants
+ * jouables rapidement et au plus 1 carte de haut niveau), puis ordonne le reste
+ * du deck avec les mêmes poids de pioche pour éviter les séries de cartes fortes.
  */
 function buildBalancedOpeningAndDeck(cardIds: string[]): {
   hand: CardInstance[];
@@ -169,10 +169,7 @@ function buildBalancedOpeningAndDeck(cardIds: string[]): {
     const c = CARD_MAP[inst.cardId];
     return c && c.slotRole !== 'COMBATTANT' && c.slotRole !== 'EVENEMENT' && c.cost <= 3;
   };
-  const isHeavyCard = (inst: CardInstance) => {
-    const c = CARD_MAP[inst.cardId];
-    return Boolean(c && (c.cost >= 6 || (c.requiresSacrificeCount ?? 0) > 0));
-  };
+  const isHeavyCard = (inst: CardInstance) => getCardDrawWeight(inst.cardId) <= 0.42;
 
   const hand: CardInstance[] = [];
   const usedUids = new Set<string>();
