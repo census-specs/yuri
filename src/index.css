@@ -194,30 +194,11 @@
 }
 
 @keyframes yori-strike-travel {
-  0% {
-    opacity: 0.95;
-    left: var(--from-x);
-    top: var(--from-y);
-    transform: translate(-50%, -50%) scale(0.85);
-  }
-  38% {
-    opacity: 1;
-    left: var(--to-x);
-    top: var(--to-y);
-    transform: translate(-50%, -50%) scale(1.18);
-  }
-  65% {
-    opacity: 0.9;
-    left: var(--to-x);
-    top: var(--to-y);
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-  100% {
-    opacity: 0;
-    left: var(--to-x);
-    top: var(--to-y);
-    transform: translate(-50%, -50%) scale(0.9);
-  }
+  0% { opacity: 0; left: var(--from-x); top: var(--from-y); filter: brightness(1.5) blur(1px); transform: translate(-50%, -50%) scale(.58) rotate(-9deg); }
+  18% { opacity: 1; filter: brightness(1.35) blur(0); transform: translate(-50%, -50%) scale(1.08) rotate(5deg); }
+  42% { transform: translate(-50%, -50%) scale(1.16) rotate(-3deg); }
+  68% { opacity: 1; left: var(--to-x); top: var(--to-y); filter: brightness(2) drop-shadow(0 0 18px var(--projectile-glow, #fff)); transform: translate(-50%, -50%) scale(1.28) rotate(7deg); }
+  100% { opacity: 0; left: var(--to-x); top: var(--to-y); filter: brightness(2.5) blur(2px); transform: translate(-50%, -50%) scale(.72) rotate(14deg); }
 }
 
 @keyframes yori-center-damage-pop {
@@ -661,3 +642,12 @@
     animation-duration: 1ms !important;
   }
 }
+
+
+/* Trajectoire énergétique et charge du projectile. */
+@keyframes yori-strike-dash { from { stroke-dasharray: 0 180; stroke-dashoffset: 180; opacity: .25; } 35% { opacity: 1; } to { stroke-dasharray: 180 0; stroke-dashoffset: 0; opacity: .9; } }
+.yori-strike-path { stroke-dasharray: 180; stroke-dashoffset: 180; animation: yori-strike-dash 480ms cubic-bezier(.2,.8,.2,1) forwards; filter: drop-shadow(0 0 4px currentColor); }
+.yori-strike-projectile { --projectile-glow: var(--impact-glow, #fff); transform-origin: center; box-shadow: 0 0 18px var(--projectile-glow), 0 0 38px var(--projectile-glow); }
+.yori-strike-advantage { border-color: #FFE08A !important; box-shadow: 0 0 22px #FFD561, 0 0 44px rgba(255,190,60,.75) !important; }
+.yori-strike-resisted { filter: saturate(.65); box-shadow: 0 0 14px rgba(124,192,255,.55) !important; }
+@media (prefers-reduced-motion: reduce) { .yori-strike-path { animation: none !important; stroke-dasharray: none; stroke-dashoffset: 0; } }
