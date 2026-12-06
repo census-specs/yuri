@@ -885,6 +885,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               top: strikeOverlay.toY,
               '--impact-color': strikeAffColor,
               '--impact-glow': AFFINITY_META[strikeAff].glowHex,
+              '--impact-delay': '930ms',
               animationDelay: '930ms',
             } as React.CSSProperties}
             aria-hidden="true"
