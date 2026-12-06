@@ -1763,6 +1763,18 @@ export function declareAttack(params: {
   const attackerDef = CARD_MAP[attacker.cardId];
   if (!attackerDef) return { state, shake: 'none', sound: 'none', haptic: 'none', vfx: [] };
 
+  // Une attaque consomme toujours l'action du combattant, même si elle est
+  // interceptée par un piège ou frappe directement les PV. Sans ce verrou,
+  // l'IA pouvait sélectionner le même attaquant à chaque étape automatique.
+  attackerDuelist = {
+    ...attackerDuelist,
+    fighters: attackerDuelist.fighters.map((fighter, index) =>
+      index === attackerSlot && fighter
+        ? { ...fighter, hasAttackedThisTurn: true }
+        : fighter
+    ),
+  };
+
   const enemyHasFighters = defenderDuelist.fighters.some((f) => f !== null);
   if (targetSlot === null && enemyHasFighters && !attackerDef.canDirectAttack) {
     return { state, shake: 'none', sound: 'none', haptic: 'none', vfx: [] };
@@ -2743,7 +2755,9 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
         return;
       }
 
-      const sim = playCardFromHand({ state, side: 'ai', handIndex: idx }).state;
+      const simulatedEvent = playCardFromHand({ state, side: 'ai', handIndex: idx });
+      if (simulatedEvent.state === state) return; // Le moteur reste l'arbitre final de la légalité.
+      const sim = simulatedEvent.state;
       const gain = evaluateBoardControl(sim) - baseBoardScore;
       if (playerHasConvergence) {
         if (gain + 1500 > bestEventGain) {
@@ -2808,13 +2822,15 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
         if (state.ai.breath < c.cost) continue;
 
         const posture = computeBestPosture(state, c.atk ?? 500, c.def ?? 500, c.affinity);
-        const sim = playCardFromHand({
+        const simulatedSummon = playCardFromHand({
           state,
           side: 'ai',
           handIndex: handIdx,
           slotIndex: emptySlot,
           posture,
-        }).state;
+        });
+        if (simulatedSummon.state === state) continue;
+        const sim = simulatedSummon.state;
         let gain = evaluateBoardControl(sim) - baseBoardScore;
         if (diff === 'FACILE') {
           gain = (c.atk ?? 500) + (sim.player.hp < state.player.hp ? 300 : 0);
@@ -2847,14 +2863,16 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
         if (state.ai.hp - hpPenalty <= 700 && c.family !== 'DIVINITE') continue;
 
         const posture = computeBestPosture(state, c.atk ?? 500, c.def ?? 500, c.affinity);
-        const sim = playCardFromHand({
+        const simulatedSummon = playCardFromHand({
           state,
           side: 'ai',
           handIndex: handIdx,
           slotIndex: sacSlots[0],
           posture,
           sacrificeFighterSlots: sacSlots,
-        }).state;
+        });
+        if (simulatedSummon.state === state) continue;
+        const sim = simulatedSummon.state;
         const gain = evaluateBoardControl(sim) - baseBoardScore;
         if (gain >= 450 && (!bestPlay || gain > bestPlay.gain)) {
           bestPlay = { kind: 'SUMMON', handIdx, slot: sacSlots[0], posture, sacrifices: sacSlots, gain };
