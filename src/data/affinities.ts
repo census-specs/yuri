@@ -187,9 +187,6 @@ export function applyElementalAttackModifier(
   };
 }
 
-export function getAffinityAdvantageBonus(attacker: Affinity, defender: Affinity): number {
-  const matchup = getElementalMatchup(attacker, defender);
-  if (matchup.relation === 'ADVANTAGE') return 350;
-  if (matchup.relation === 'RESISTED') return -200;
-  return 0;
-}
+// NB : l'avantage élémentaire est appliqué exclusivement via
+// applyElementalAttackModifier (multiplicateur ×1,25 / ×0,8) dans declareAttack.
+// L'ancien bonus plat (+350 / −200) a été supprimé : il n'était plus utilisé nulle part.
