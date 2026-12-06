@@ -210,21 +210,7 @@ function buildBalancedOpeningAndDeck(cardIds: string[]): {
     hand.push(inst);
   }
 
-  // Répartir le reste en 3 vagues équilibrées (légères / moyennes / lourdes)
   const remaining = all.filter((inst) => !usedUids.has(inst.uid));
-  const lightPool = shuffle(remaining.filter((i) => !isHeavyCard(i) && (CARD_MAP[i.cardId]?.cost ?? 0) <= 3));
-  const midPool = shuffle(remaining.filter((i) => !isHeavyCard(i) && (CARD_MAP[i.cardId]?.cost ?? 0) > 3));
-  const heavyPool = shuffle(remaining.filter(isHeavyCard));
-
-  const waves: [CardInstance[], CardInstance[], CardInstance[]] = [[], [], []];
-  const distributeRoundRobin = (pool: CardInstance[], startWave: number) => {
-    pool.forEach((inst, idx) => {
-      waves[(startWave + idx) % 3].push(inst);
-    });
-  };
-  distributeRoundRobin(lightPool, 0);
-  distributeRoundRobin(midPool, 1);
-  distributeRoundRobin(heavyPool, 2);
 
   // L'ordre de pioche est pondéré sur tout le reste du deck, sans remise.
   // On ne regroupe plus les cartes fortes dans une vague susceptible d'arriver trop tôt.
