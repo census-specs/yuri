@@ -75,6 +75,7 @@ export const StoryView: React.FC<StoryViewProps> = ({
   onChoiceMade,
   onFinish,
 }) => {
+  const nodesSignature = nodes.map((n) => n.id).join('|');
   const [currentNodeId, setCurrentNodeId] = useState<string>(nodes[0]?.id ?? '');
   const [history, setHistory] = useState<string[]>([]);
   const [autoPlay, setAutoPlay] = useState<boolean>(true);
@@ -83,7 +84,8 @@ export const StoryView: React.FC<StoryViewProps> = ({
     setCurrentNodeId(nodes[0]?.id ?? '');
     setHistory([]);
     setAutoPlay(true);
-  }, [nodes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodesSignature]);
 
   const currentNode = nodes.find((n) => n.id === currentNodeId) ?? nodes[0];
 

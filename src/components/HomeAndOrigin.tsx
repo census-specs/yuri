@@ -5,12 +5,10 @@ import {
   BookOpen,
   Compass,
   Lock,
-  Play,
   Settings,
   Swords,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { ACTE_1_ROADMAP } from '../chapters/registry';
 import { CAMEROON_SUBREGIONS, ORIGIN_REGIONS } from '../data/origins';
 import { CampaignProgress } from '../types/yori';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -393,108 +391,3 @@ export const OriginView: React.FC<OriginViewProps> = ({
   );
 };
 
-interface ChapterSelectViewProps {
-  progress: CampaignProgress;
-  onPlayChapter: (chapterId: string) => void;
-  onBack: () => void;
-}
-
-export const ChapterSelectView: React.FC<ChapterSelectViewProps> = ({
-  progress,
-  onPlayChapter,
-  onBack,
-}) => {
-  const ch1 = ACTE_1_ROADMAP[0];
-  const upcoming = ACTE_1_ROADMAP.slice(1);
-  const [selectedSlotId, setSelectedSlotId] = useState<string>(upcoming[0].id);
-  const selectedSlot = upcoming.find((s) => s.id === selectedSlotId) ?? upcoming[0];
-  const ch1Done = progress.completedChapterIds.includes(ch1.id);
-
-  return (
-    <div className="flex h-full flex-col justify-between gap-3 overflow-hidden p-3.5">
-      <div className="flex shrink-0 items-center justify-between border-b border-[#D4A853]/15 pb-2">
-        <div>
-          <p className="text-[11px] text-[#D4A853]">Acte I · Cameroun (10 Chapitres)</p>
-          <h1 className="font-display text-lg font-bold text-[#F2E8D5]">
-            Les Chroniques du Seuil
-          </h1>
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="h-10 rounded-xl border border-white/10 px-3 text-xs text-[#B6A68E]"
-        >
-          Menu
-        </button>
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="shrink-0 rounded-2xl border border-[#D4A853]/40 bg-[#241B17] p-3.5"
-      >
-        <div className="flex items-center justify-between text-[11px] text-[#D4A853]">
-          <span className="font-mono-num font-bold">Chapitre 01 · {ch1.region.split('·')[0]}</span>
-          <span>{ch1Done ? 'Accompli' : 'Jouable · ~10-15 min'}</span>
-        </div>
-        <h2 className="mt-1 font-display text-lg font-bold text-[#F2E8D5]">{ch1.title}</h2>
-        <p className="mt-1 text-xs leading-snug text-[#B6A68E]">{ch1.summary}</p>
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.98 }}
-          onClick={() => onPlayChapter(ch1.id)}
-          className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#C85A32] text-sm font-semibold text-[#F2E8D5]"
-        >
-          <Play className="h-4 w-4" />
-          <span>{ch1Done ? 'Rejouer le Chapitre 1' : 'Commencer le Chapitre 1'}</span>
-        </motion.button>
-      </motion.div>
-
-      <div className="flex flex-1 min-h-0 flex-col justify-between gap-2">
-        <p className="shrink-0 text-[11px] font-medium text-[#B6A68E]">
-          Suite de l’Acte I (Modules 02 à 10)
-        </p>
-
-        <div className="grid flex-1 min-h-0 grid-cols-3 grid-rows-3 gap-2">
-          {upcoming.map((slot) => {
-            const isSelected = slot.id === selectedSlotId;
-            return (
-              <motion.button
-                key={slot.id}
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setSelectedSlotId(slot.id)}
-                className={`flex flex-col items-center justify-center rounded-xl border p-1.5 text-center transition-colors ${
-                  isSelected
-                    ? 'border-[#D4A853] bg-[#2A201B]'
-                    : 'border-white/5 bg-[#191411] opacity-75'
-                }`}
-              >
-                <span className="font-mono-num text-[11px] font-bold text-[#D4A853]">
-                  Ch. {String(slot.chapterNumber).padStart(2, '0')}
-                </span>
-                <span className="mt-0.5 line-clamp-2 font-display text-[10px] leading-tight text-[#F2E8D5]">
-                  {slot.title}
-                </span>
-              </motion.button>
-            );
-          })}
-        </div>
-
-        <div className="shrink-0 rounded-xl border border-white/10 bg-[#1F1814] p-2.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-display font-bold text-[#F2E8D5]">
-              {String(selectedSlot.chapterNumber).padStart(2, '0')}. {selectedSlot.title}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[#B6A68E]">
-              <Lock className="h-3 w-3" />
-              <span>À forger</span>
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-[11px] text-[#D4A853]">{selectedSlot.region}</p>
-          <p className="mt-0.5 line-clamp-2 text-[11px] text-[#B6A68E]">{selectedSlot.summary}</p>
-        </div>
-      </div>
-    </div>
-  );
-};

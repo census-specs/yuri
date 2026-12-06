@@ -10,6 +10,16 @@ export const ASSETS = {
   storyWouriDawn: '/src/assets/images/story_wouri_dawn_1796560436490.jpg',
   storyNgogCavern: '/src/assets/images/story_ngog_cavern_1796560435520.jpg',
   storyNjohThreshold: '/src/assets/images/story_njoh_threshold_1796560436649.jpg',
+  mapCameroonChronicles: '/src/assets/images/map_cameroon_chronicles_1796570034198.jpg',
+  ch2JebalePriestess: '/src/assets/images/ch2_jebale_priestess_1796570034668.jpg',
+  storyJebaleSanctuary: '/src/assets/images/story_jebale_sanctuary_1796570036431.jpg',
+  storyCouncilConflict: '/src/assets/images/story_council_conflict_1796570037037.jpg',
+  arenaBoardCarved: '/src/assets/images/arena_table_texture_1796570891243.jpg',
+  colosseBamilekeCard: '/src/assets/images/card_colosse_bamileke_1796570891603.jpg',
+  tisseurKubaCard: '/src/assets/images/card_tisseur_kuba_1796570893523.jpg',
+  championMakossaCard: '/src/assets/images/card_champion_makossa_1796570893726.jpg',
+  amuletteBamounCard: '/src/assets/images/card_amulette_bamoun_1796570894067.jpg',
+  nuitAncetresCard: '/src/assets/images/card_nuit_ancetres_1796570893996.jpg',
 };
 
 export const CARDS_V1: CardDefinition[] = [
@@ -260,6 +270,26 @@ export const CARDS_V1: CardDefinition[] = [
     wisdomLore:
       'Un serment sincère reste debout même lorsque tous les témoins ont disparu.',
     motif: 'serment',
+  },
+  {
+    id: 'anc_tisseur_kuba',
+    name: 'Tisseur des Songes Kuba',
+    family: 'ANCETRE',
+    slotRole: 'COMBATTANT',
+    affinity: 'ETHER',
+    lineage: 'Ancestral · Origines',
+    cost: 4,
+    atk: 1400,
+    def: 1200,
+    effectSummary:
+      'À l’invocation : si votre Monde des Ancêtres contient une carte, rappelle la plus récente en main (-300 PV de tribut spirituel).',
+    ancestorPowerCost: 3,
+    ancestorPowerSummary:
+      'Monde des Ancêtres (3 Souffle) : rappelle le dernier combattant allié tombé en main et octroie +200 ATK à vos alliés.',
+    wisdomLore:
+      'Les fils d’étoffe tissent la mémoire des disparus pour qu’aucun savoir ne s’efface dans l’oubli.',
+    motif: 'etoile',
+    artworkUrl: ASSETS.tisseurKubaCard,
   },
 
   // ==========================================
@@ -574,6 +604,61 @@ export const CARDS_V1: CardDefinition[] = [
       'Le premier souffle du matin avertit toujours ceux qui savent écouter l’horizon.',
     motif: 'vent',
   },
+  {
+    id: 'gue_colosse_bamileke',
+    name: 'Colosse du Bamiléké',
+    family: 'GUERRIER',
+    slotRole: 'COMBATTANT',
+    affinity: 'TERRE',
+    lineage: 'Grassfields · Ouest',
+    cost: 3,
+    atk: 1000,
+    def: 1700,
+    effectSummary:
+      'À l’invocation : bascule le plus fort ennemi en Défense (ou -200 ATK). Tant qu’il est en Défense, vos autres alliés gagnent +250 DEF.',
+    wisdomLore:
+      'Taillé dans le basalte des hauts-plateaux, son bouclier brise l’élan des assauts précipités.',
+    motif: 'ndop',
+    artworkUrl: ASSETS.colosseBamilekeCard,
+  },
+  {
+    id: 'gue_soigneur_tiko',
+    name: 'Guérisseur des Mangroves',
+    family: 'GUERRIER',
+    slotRole: 'COMBATTANT',
+    affinity: 'VEGETATION',
+    lineage: 'Sawa · Littoral',
+    cost: 2,
+    atk: 850,
+    def: 950,
+    effectSummary:
+      'Gagne +300 ATK/+250 DEF aux côtés d’un allié Eau ou Végétation. S’il est sacrifié, vous restaurez +550 PV.',
+    wisdomLore:
+      'Sous les racines de la mangrove, même l’offrande la plus humble nourrit la vie à venir.',
+    motif: 'mangrove',
+  },
+  {
+    id: 'gue_champion_makossa',
+    name: 'Foudroyeur de Douala',
+    family: 'GUERRIER',
+    slotRole: 'COMBATTANT',
+    affinity: 'FOUDRE',
+    lineage: 'Sawa · Littoral',
+    cost: 5,
+    requiresSacrificeCount: 1,
+    sacrificeConsequence: {
+      hpCost: 300,
+      label: 'Appel de la Tempête : -300 PV',
+    },
+    atk: 1900,
+    def: 1000,
+    effectSummary:
+      'Inflige 350 dégâts de percée contre une posture Défense. Rend +1 Souffle lorsqu’il détruit un ennemi en Attaque.',
+    wisdomLore:
+      'Sa lance fend la houle sombre du Wouri avant même que le tonnerre ne gronde.',
+    motif: 'foudre',
+    artworkUrl: ASSETS.championMakossaCard,
+  },
 
   // ==========================================
   // 4. ESPRITS (9) — Soutiens (5) & Pièges (4)
@@ -649,6 +734,34 @@ export const CARDS_V1: CardDefinition[] = [
     motif: 'vent',
   },
   {
+    id: 'esp_souffle_korup',
+    name: 'Alizé de Korup',
+    family: 'ESPRIT',
+    slotRole: 'SOUTIEN',
+    affinity: 'AIR',
+    lineage: 'Forêt · Fang-Beti-Bassa',
+    cost: 2,
+    effectSummary:
+      'Soutien (1/tour, 1 Souffle) : force le plus fort ennemi en Défense (-300 DEF) ; restaure +250 PV si vos PV sont inférieurs à l’adversaire.',
+    wisdomLore:
+      'La brise qui traverse la canopée ancienne désarme la fureur sans briser une seule branche.',
+    motif: 'plume_vent',
+  },
+  {
+    id: 'esp_forge_mandara',
+    name: 'Esprit de la Forge Mandara',
+    family: 'ESPRIT',
+    slotRole: 'SOUTIEN',
+    affinity: 'FEU',
+    lineage: 'Savane · Grand Nord',
+    cost: 2,
+    effectSummary:
+      'Passif : -150 PV sur vos sacrifices. Soutien (1/tour) : +300 ATK à votre allié le plus faible et +1 Souffle (si ≥ 2 Ancêtres) ou 150 dégâts.',
+    wisdomLore:
+      'Dans les soufflets des monts Mandara, la perte passée forge la lame de la revanche.',
+    motif: 'enclume_feu',
+  },
+  {
     id: 'pie_ngondo',
     name: 'Sceau du Ngondo',
     family: 'ESPRIT',
@@ -707,6 +820,36 @@ export const CARDS_V1: CardDefinition[] = [
     wisdomLore:
       'Certains actes rompent si gravement l’harmonie qu’ils ferment la porte même du souvenir.',
     motif: 'balance',
+  },
+  {
+    id: 'pie_sable_benoue',
+    name: 'Sables Mouvants du Bénoué',
+    family: 'ESPRIT',
+    slotRole: 'PIEGE',
+    affinity: 'TERRE',
+    lineage: 'Savane · Grand Nord',
+    cost: 2,
+    trapTrigger: 'ON_ENEMY_ATTACK',
+    effectSummary:
+      'Piège (Attaque ennemie) : bloque l’attaque, passe l’assaillant en Défense (-300 ATK) et retire 1 Souffle à l’adversaire.',
+    wisdomLore:
+      'Celui qui charge sans sonder la berge s’enlise sous le poids de son propre élan.',
+    motif: 'sable_piege',
+  },
+  {
+    id: 'pie_serment_ancetres',
+    name: 'Veille des Ancêtres',
+    family: 'ESPRIT',
+    slotRole: 'PIEGE',
+    affinity: 'ETHER',
+    lineage: 'Ancestral · Origines',
+    cost: 2,
+    trapTrigger: 'ON_ENEMY_SUMMON',
+    effectSummary:
+      'Piège (Invocation ennemie) : +250 DEF à votre ligne, +1 Souffle et rappelle la dernière carte de vos Ancêtres (+350 PV si vide).',
+    wisdomLore:
+      'Lorsque l’ombre s’avance, les anciens se lèvent d’eux-mêmes pour veiller sur les vivants.',
+    motif: 'veille_ancetres',
   },
 
   // ==========================================
@@ -771,6 +914,22 @@ export const CARDS_V1: CardDefinition[] = [
     wisdomLore:
       'Devant le Masque Astral, la frontière entre les vivants et les anciens s’éclaircit.',
     motif: 'masque',
+  },
+  {
+    id: 'art_amulette_bamoun',
+    name: 'Amulette du Double Serpent',
+    family: 'ARTEFACT',
+    slotRole: 'ARTEFACT',
+    affinity: 'FOUDRE',
+    lineage: 'Grassfields · Ouest',
+    cost: 3,
+    durationTurns: 3,
+    effectSummary:
+      'Artefact (3 tours) : +250 ATK/DEF à votre ligne. Chaque allié détruit ou sacrifié vous rend +1 Souffle et inflige 250 dégâts.',
+    wisdomLore:
+      'Le double serpent veille sur l’aller et le retour : nulle chute ne reste sans réponse.',
+    motif: 'python',
+    artworkUrl: ASSETS.amuletteBamounCard,
   },
 
   // ==========================================
@@ -845,6 +1004,21 @@ export const CARDS_V1: CardDefinition[] = [
     wisdomLore:
       'Quand les éléments, les ancêtres et les actes s’accordent enfin, nul combat n’est plus nécessaire : le destin est accompli.',
     motif: 'etoile',
+  },
+  {
+    id: 'evt_nuit_ancetres',
+    name: 'Nuit des Masques Ancestraux',
+    family: 'EVENEMENT',
+    slotRole: 'EVENEMENT',
+    affinity: 'ETHER',
+    lineage: 'Ancestral · Origines',
+    cost: 3,
+    effectSummary:
+      'Événement (Terrain) : +350 ATK/DEF aux Ancêtres & Divinités ; au début du tour, si ≥ 2 cartes aux Ancêtres : +1 Souffle et +200 PV.',
+    wisdomLore:
+      'Sous l’éclipse sacrée, les vivants et les anciens marchent côte à côte sur la table du destin.',
+    motif: 'masque',
+    artworkUrl: ASSETS.nuitAncetresCard,
   },
 ];
 
@@ -974,14 +1148,52 @@ export const DECK_PRESETS: DeckPreset[] = [
       'evt_convergence_originelle',
     ],
   },
+  {
+    id: 'strateges',
+    name: 'Stratèges & Ancêtres',
+    subtitle: '30 cartes · Nouvelles tactiques, postures & Monde des Ancêtres',
+    deckIds: [
+      'gue_soigneur_tiko',
+      'gue_soigneur_tiko',
+      'gue_eclaireur_wouri',
+      'gue_porteur_mvet',
+      'gue_colosse_bamileke',
+      'gue_colosse_bamileke',
+      'gue_sentinelle_ndop',
+      'gue_initie_kungang',
+      'gue_cavalier_adamawa',
+      'gue_faucon_mandara',
+      'gue_champion_makossa',
+      'gue_champion_makossa',
+      'anc_tisseur_kuba',
+      'anc_tisseur_kuba',
+      'anc_forgeron_tikar',
+      'anc_mbombog',
+      'anc_griot_faro',
+      'div_nyambe',
+      'div_ngol_foudre',
+      'esp_souffle_korup',
+      'esp_forge_mandara',
+      'esp_cola_paix',
+      'pie_sable_benoue',
+      'pie_serment_ancetres',
+      'pie_ngondo',
+      'art_amulette_bamoun',
+      'art_tambour_royal',
+      'evt_nuit_ancetres',
+      'evt_nuit_ancetres',
+      'evt_crue_wouri',
+    ],
+  },
 ];
 
 export const FREE_DUEL_AI_DECK_IDS: string[] = [
   'gue_eclaireur_wouri',
+  'gue_soigneur_tiko',
   'gue_porteur_mvet',
   'gue_sentinelle_vent',
   'gue_initie_kungang',
-  'gue_pisteur_bassa',
+  'gue_colosse_bamileke',
   'gue_cavalier_adamawa',
   'gue_sentinelle_ndop',
   'gue_danseur_so',
@@ -989,22 +1201,21 @@ export const FREE_DUEL_AI_DECK_IDS: string[] = [
   'gue_lancier_logone',
   'gue_pyromancien_bamoun',
   'gue_amiral_sawa',
-  'gue_gardien_nyong',
+  'gue_champion_makossa',
   'gue_faucon_mandara',
   'gue_ngang_leopard',
-  'gue_lion_benoue',
+  'anc_tisseur_kuba',
   'anc_mbombog',
   'anc_fon_bafut',
   'anc_forgeron_tikar',
-  'anc_griot_faro',
   'anc_pretresse_ngondo',
   'div_fako_char',
   'div_ngol_foudre',
-  'esp_tamtam_appel',
-  'esp_eclair_orisha',
-  'pie_ngondo',
+  'esp_souffle_korup',
+  'esp_forge_mandara',
+  'pie_sable_benoue',
+  'pie_serment_ancetres',
   'pie_miroir_bamendjou',
-  'pie_ronce_foret',
-  'art_lance_benoue',
-  'evt_eruption_fako',
+  'art_amulette_bamoun',
+  'evt_nuit_ancetres',
 ];

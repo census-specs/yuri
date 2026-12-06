@@ -366,15 +366,15 @@ export function getGuidedTutorialDirective(state: DuelState): GuidedTutorialDire
         return {
           id: 't3_attack_braise',
           shortPrompt: 'Attaquez « Braise de Foumban » avec « Amiral des Marées Sawa ».',
-          impactCue: 'Eau > Feu (+350 ATK) = 2 600 ATK contre 750 ATK → -1 850 PV !',
+          impactCue: 'Eau > Feu (+25 % puissance) = 2 813 ATK contre 750 ATK → -2 063 PV !',
           briefing: {
             lessonLabel: 'Leçon 9 sur 10 · Affinités & Attaque vs Attaque',
-            title: 'L’Eau Domine le Feu (+350 ATK)',
+            title: 'L’Eau Domine le Feu (+25 %)',
             featuredCardId: 'gue_pyromancien_bamoun',
             actionPrompt:
               'Touchez « Amiral des Marées Sawa » puis ciblez « Braise de Foumban ».',
             impactExplanation:
-              'Votre Piège a déjà réduit cette carte à 750 ATK (avec la Crue). En plus, l’affinité Eau bat le Feu (+350 ATK au choc → 2 600 ATK) ! En Attaque vs Attaque, le surplus (2 600 − 750 = 1 850) frappe directement les PV adverses !',
+              'Votre Piège a déjà réduit cette carte à 750 ATK (avec la Crue). En plus, l’affinité Eau domine le Feu (+25 % au choc → 2 813 ATK) ! En Attaque vs Attaque, le surplus (2 813 − 750 = 2 063) frappe directement les PV adverses !',
           },
           target: { kind: 'ATTACK_FIGHTER', attackerSlot: amiralSlot, targetSlot: braiseSlot },
         };
@@ -384,7 +384,7 @@ export function getGuidedTutorialDirective(state: DuelState): GuidedTutorialDire
         return {
           id: 't3_direct_kungang',
           shortPrompt: 'La voie est libre ! Frappez Maître Njoh directement avec « Initié Ku’ngang ».',
-          impactCue: 'Inflige -1 200 PV directs (4 850 → 3 650 PV).',
+          impactCue: 'Inflige -1 200 PV directs (4 637 → 3 437 PV).',
           target: { kind: 'ATTACK_DIRECT', attackerSlot: kungangSlot },
         };
       }
@@ -392,7 +392,7 @@ export function getGuidedTutorialDirective(state: DuelState): GuidedTutorialDire
       return {
         id: 't3_end_turn',
         shortPrompt: 'Appuyez sur « Fin Tour » pour entamer le dernier tour décisif.',
-        impactCue: 'Maître Njoh n’a plus que 3 650 PV !',
+        impactCue: 'Maître Njoh n’a plus que 3 437 PV !',
         target: { kind: 'ADVANCE_PHASE' },
       };
     }
@@ -439,10 +439,10 @@ export function getGuidedTutorialDirective(state: DuelState): GuidedTutorialDire
         };
       }
 
-      return {
+        return {
         id: 't4_enter_combat',
         shortPrompt: 'Appuyez sur « Combat » pour porter l’assaut final !',
-        impactCue: 'Amiral (2 250) + Nyambe (2 800) = 5 050 dégâts contre 3 650 PV !',
+        impactCue: 'Amiral (2 250) + Nyambe (2 800) = 5 050 dégâts contre 3 437 PV !',
         target: { kind: 'ADVANCE_PHASE' },
       };
     }

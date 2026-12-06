@@ -2,16 +2,26 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Smartphone, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { FREE_DUEL_PRESET, PLAYABLE_CHAPTERS } from './chapters/registry';
+import { ADVENTURE_MAP_NODES } from './data/adventureMap';
 import { ASSETS, DECK_PRESETS, DEFAULT_PLAYER_DECK_IDS, FREE_DUEL_AI_DECK_IDS } from './data/cards';
+import { evaluateMapNodeStatus, reconcileCampaignProgress } from './data/storyChoices';
+import { AdventureMapView } from './components/AdventureMapView';
 import { DuelArena } from './components/DuelArena';
 import { DuelSetupView } from './components/DuelSetupView';
 import { GrimoireView } from './components/GrimoireView';
-import { ChapterSelectView, HomeView, OriginView } from './components/HomeAndOrigin';
+import { HomeView, OriginView } from './components/HomeAndOrigin';
 import { SettingsView } from './components/SettingsView';
 import { StoryView } from './components/StoryView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { createInitialDuelState } from './engine/duelEngine';
-import { CampaignProgress, DialogueChoice, DuelConfig, DuelState, ScreenView } from './types/yori';
+import {
+  CampaignProgress,
+  DialogueChoice,
+  DialogueNode,
+  DuelConfig,
+  DuelState,
+  ScreenView,
+} from './types/yori';
 
 const STORAGE_KEY = 'yori_campaign_progress_v2';
 
@@ -30,6 +40,8 @@ const DEFAULT_PROGRESS: CampaignProgress = {
   destiny: { sagesse: 0, rupture: 0 },
   completedChapterIds: [],
   unlockedEndings: [],
+  storyChoices: {},
+  seenUnlockedChapterIds: ['acte1_chapitre1'],
   customDeckIds: DEFAULT_PLAYER_DECK_IDS,
   duelConfig: DEFAULT_DUEL_CONFIG,
   audioEnabled: true,
@@ -41,16 +53,7 @@ function loadProgress(): CampaignProgress {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PROGRESS;
     const parsed = JSON.parse(raw) as Partial<CampaignProgress>;
-    return {
-      ...DEFAULT_PROGRESS,
-      ...parsed,
-      destiny: { ...DEFAULT_PROGRESS.destiny, ...(parsed.destiny ?? {}) },
-      duelConfig: { ...DEFAULT_DUEL_CONFIG, ...(parsed.duelConfig ?? {}) },
-      customDeckIds:
-        Array.isArray(parsed.customDeckIds) && parsed.customDeckIds.length === 30
-          ? parsed.customDeckIds
-          : DEFAULT_PLAYER_DECK_IDS,
-    };
+    return reconcileCampaignProgress(parsed, DEFAULT_PROGRESS);
   } catch {
     return DEFAULT_PROGRESS;
   }
@@ -61,6 +64,8 @@ export default function App() {
   const [screen, setScreen] = useState<ScreenView>('HOME');
   const [grimoireReturnTo, setGrimoireReturnTo] = useState<'HOME' | 'DUEL_SETUP'>('HOME');
   const [activeChapterId, setActiveChapterId] = useState<string>('acte1_chapitre1');
+  const [activeStoryNodes, setActiveStoryNodes] = useState<DialogueNode[]>([]);
+  const [activeEpilogueNodes, setActiveEpilogueNodes] = useState<DialogueNode[]>([]);
   const [chapterBoons, setChapterBoons] = useState<{
     extraHp: number;
     extraStartBreath: number;
@@ -97,17 +102,36 @@ export default function App() {
   };
 
   const handleConfirmOrigin = (heroName: string, originId: string, subRegionId: string) => {
-    setProgress((prev) => ({
-      ...prev,
+    const nextProgress: CampaignProgress = {
+      ...progress,
       heroName,
       originId,
       cameroonSubRegion: subRegionId,
-    }));
-    handleLaunchChapterStory('acte1_chapitre1');
+    };
+    setProgress(nextProgress);
+    handleLaunchChapterStory('acte1_chapitre1', nextProgress);
   };
 
-  const handleLaunchChapterStory = (chapterId: string) => {
+  const handleLaunchChapterStory = (
+    chapterId: string,
+    progressOverride?: CampaignProgress
+  ) => {
+    const effectiveProgress = progressOverride ?? progress;
+    const chapter = PLAYABLE_CHAPTERS[chapterId];
+    const mapNode = ADVENTURE_MAP_NODES.find((n) => n.id === chapterId);
+    if (!chapter || !mapNode) return;
+
+    const status = evaluateMapNodeStatus(mapNode, effectiveProgress);
+    if (status === 'LOCKED' || status === 'ALTERNATIVE') {
+      return;
+    }
+
+    const intro = chapter.buildIntroNodes
+      ? chapter.buildIntroNodes(effectiveProgress)
+      : chapter.introNodes;
+
     setActiveChapterId(chapterId);
+    setActiveStoryNodes(intro);
     setChapterBoons({ extraHp: 0, extraStartBreath: 0, bonusStartCardIds: [] });
     setScreen('STORY');
   };
@@ -119,6 +143,10 @@ export default function App() {
         sagesse: prev.destiny.sagesse + choice.sagesseDelta,
         rupture: prev.destiny.rupture + choice.ruptureDelta,
       },
+      storyChoices:
+        choice.choiceKey && choice.choiceValue
+          ? { ...prev.storyChoices, [choice.choiceKey]: choice.choiceValue }
+          : prev.storyChoices,
     }));
 
     if (choice.boon) {
@@ -130,6 +158,17 @@ export default function App() {
           : prev.bonusStartCardIds,
       }));
     }
+  };
+
+  const handleMarkChaptersSeen = (chapterIds: string[]) => {
+    setProgress((prev) => {
+      const merged = Array.from(new Set([...prev.seenUnlockedChapterIds, ...chapterIds]));
+      if (merged.length === prev.seenUnlockedChapterIds.length) return prev;
+      return {
+        ...prev,
+        seenUnlockedChapterIds: merged,
+      };
+    });
   };
 
   const startStoryDuel = () => {
@@ -187,35 +226,50 @@ export default function App() {
 
   const handleDuelFinished = (winner: 'player' | 'ai') => {
     setLastDuelWinner(winner);
+    let nextProgress = progress;
+
     if (winner === 'player' && activeChapter) {
       const endingKey =
         progress.destiny.sagesse >= progress.destiny.rupture
           ? `${activeChapter.id}_sagesse`
           : `${activeChapter.id}_rupture`;
 
-      setProgress((prev) => ({
-        ...prev,
-        completedChapterIds: prev.completedChapterIds.includes(activeChapter.id)
-          ? prev.completedChapterIds
-          : [...prev.completedChapterIds, activeChapter.id],
-        unlockedEndings: prev.unlockedEndings.includes(endingKey)
-          ? prev.unlockedEndings
-          : [...prev.unlockedEndings, endingKey],
-      }));
+      nextProgress = {
+        ...progress,
+        completedChapterIds: progress.completedChapterIds.includes(activeChapter.id)
+          ? progress.completedChapterIds
+          : [...progress.completedChapterIds, activeChapter.id],
+        unlockedEndings: progress.unlockedEndings.includes(endingKey)
+          ? progress.unlockedEndings
+          : [...progress.unlockedEndings, endingKey],
+      };
+      setProgress(nextProgress);
     }
+
+    if (activeChapter) {
+      const epiNodes = activeChapter.buildEpilogueNodes
+        ? activeChapter.buildEpilogueNodes(winner, nextProgress)
+        : winner === 'player'
+        ? nextProgress.destiny.sagesse >= nextProgress.destiny.rupture
+          ? activeChapter.epilogues.sagesseVictory
+          : activeChapter.epilogues.ruptureVictory
+        : activeChapter.epilogues.defeatLesson;
+      setActiveEpilogueNodes(epiNodes);
+    }
+
     setScreen('EPILOGUE');
   };
 
-  const epilogueNodes =
-    activeChapter && lastDuelWinner === 'player'
-      ? progress.destiny.sagesse >= progress.destiny.rupture
-        ? activeChapter.epilogues.sagesseVictory
-        : activeChapter.epilogues.ruptureVictory
-      : activeChapter?.epilogues.defeatLesson ?? [];
+  const containerWidthClass =
+    screen === 'CHAPTER_SELECT'
+      ? 'max-w-[430px] md:max-w-[780px] lg:max-w-[920px]'
+      : 'max-w-[430px]';
 
   return (
     <div className="flex h-[100dvh] w-full justify-center overflow-hidden bg-[#0B0807] text-[#F2E8D5]">
-      <div className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-[#14100E] sm:border-x sm:border-[#D4A853]/15 sm:shadow-2xl">
+      <div
+        className={`relative flex h-full w-full flex-col overflow-hidden bg-[#14100E] transition-[max-width] duration-300 sm:border-x sm:border-[#D4A853]/15 sm:shadow-2xl ${containerWidthClass}`}
+      >
         <OfflineIndicator />
         {/* Barre supérieure affichée sur les écrans secondaires uniquement */}
         {screen !== 'HOME' ? (
@@ -335,18 +389,24 @@ export default function App() {
               )}
 
               {screen === 'CHAPTER_SELECT' && (
-                <ChapterSelectView
+                <AdventureMapView
                   progress={progress}
-                  onPlayChapter={handleLaunchChapterStory}
+                  onPlayChapter={(chapterId) => handleLaunchChapterStory(chapterId)}
+                  onMarkChaptersSeen={handleMarkChaptersSeen}
                   onBack={() => setScreen('HOME')}
                 />
               )}
 
               {screen === 'STORY' && activeChapter && (
                 <StoryView
+                  key={`story_${activeChapter.id}`}
                   title={`Ch. ${activeChapter.chapterNumber} · ${activeChapter.title}`}
                   subtitle={activeChapter.actTitle}
-                  nodes={activeChapter.introNodes}
+                  nodes={
+                    activeStoryNodes.length > 0
+                      ? activeStoryNodes
+                      : activeChapter.introNodes
+                  }
                   actionLabelOnFinish="Ouvrir la Table de Duel"
                   onChoiceMade={handleStoryChoice}
                   onFinish={startStoryDuel}
@@ -369,14 +429,15 @@ export default function App() {
 
               {screen === 'EPILOGUE' && activeChapter && (
                 <StoryView
+                  key={`epilogue_${activeChapter.id}_${lastDuelWinner ?? 'end'}`}
                   title={
                     lastDuelWinner === 'player'
                       ? `Dénouement · ${activeChapter.title}`
                       : `Méditation du Seuil`
                   }
                   subtitle={activeChapter.region}
-                  nodes={epilogueNodes}
-                  actionLabelOnFinish="Carte des Chapitres"
+                  nodes={activeEpilogueNodes}
+                  actionLabelOnFinish="Carte d’Expédition"
                   onFinish={() => setScreen('CHAPTER_SELECT')}
                 />
               )}

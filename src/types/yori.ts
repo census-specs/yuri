@@ -79,7 +79,12 @@ export type CardMotif =
   | 'baobab'
   | 'eclair'
   | 'vent'
-  | 'etoile';
+  | 'etoile'
+  | 'mangrove'
+  | 'plume_vent'
+  | 'enclume_feu'
+  | 'sable_piege'
+  | 'veille_ancetres';
 
 export type TrapTrigger =
   | 'ON_ENEMY_ATTACK'
@@ -201,7 +206,20 @@ export type ShakeIntensity = 'none' | 'light' | 'medium' | 'heavy';
 
 export interface VisualVfx {
   id: string;
-  kind: 'DAMAGE' | 'HEAL' | 'SHOCKWAVE' | 'SLASH' | 'TRAP_FLASH' | 'BREATH' | 'EVOLUTION';
+  kind:
+    | 'DAMAGE'
+    | 'HEAL'
+    | 'SHOCKWAVE'
+    | 'SLASH'
+    | 'TRAP_FLASH'
+    | 'BREATH'
+    | 'EVOLUTION'
+    | 'SHIELD_BLOCK'
+    | 'SHATTER'
+    | 'SUPPORT'
+    | 'ARTIFACT'
+    | 'EVENT'
+    | 'ANCESTOR';
   targetSide: 'player' | 'ai' | 'center';
   slotIndex?: number;
   affinity?: Affinity;
@@ -282,6 +300,8 @@ export interface DialogueChoice {
   consequenceHint: string;
   sagesseDelta: number;
   ruptureDelta: number;
+  choiceKey?: string;
+  choiceValue?: string;
   nextNodeId: string | null;
   boon?: {
     id: string;
@@ -311,6 +331,7 @@ export interface ChapterModule {
   actNumber: number;
   actTitle: string;
   chapterNumber: number;
+  chapterCode?: string;
   title: string;
   region: string;
   summary: string;
@@ -323,12 +344,14 @@ export interface ChapterModule {
   opponentDeckIds: string[];
   playerRecommendedDeckIds: string[];
   introNodes: DialogueNode[];
+  buildIntroNodes?: (progress: CampaignProgress) => DialogueNode[];
   tutorialSteps: TutorialStep[];
   epilogues: {
     sagesseVictory: DialogueNode[];
     ruptureVictory: DialogueNode[];
     defeatLesson: DialogueNode[];
   };
+  buildEpilogueNodes?: (winner: 'player' | 'ai', progress: CampaignProgress) => DialogueNode[];
 }
 
 export interface OriginRegion {
@@ -350,8 +373,79 @@ export interface CampaignProgress {
   destiny: DestinyAxes;
   completedChapterIds: string[];
   unlockedEndings: string[];
+  storyChoices: Record<string, string>;
+  seenUnlockedChapterIds: string[];
   customDeckIds: string[]; // 30 cartes
   duelConfig: DuelConfig;
   audioEnabled: boolean;
   hapticsEnabled: boolean;
+  reducedMotion?: boolean;
+}
+
+export type ImpactTier = 'LIGHT' | 'NORMAL' | 'HEAVY' | 'CRITICAL';
+
+export type AdventureNodeStatus =
+  | 'COMPLETED'
+  | 'CURRENT'
+  | 'AVAILABLE'
+  | 'ALTERNATIVE'
+  | 'LOCKED';
+
+export type MapNodeSymbol =
+  | 'wouri'
+  | 'ngondo'
+  | 'miengu'
+  | 'cavern'
+  | 'pirogue'
+  | 'mvet'
+  | 'anvil'
+  | 'ndop'
+  | 'volcano'
+  | 'mandara'
+  | 'nyambe';
+
+export interface StoryUnlockCondition {
+  isStartNode?: boolean;
+  requiredCompletedAll?: string[];
+  requiredCompletedAny?: string[];
+  requiredChoice?: {
+    key: string;
+    value: string;
+  };
+  alternativeOfChoice?: {
+    key: string;
+    selectedValue: string;
+  };
+}
+
+export interface AdventureMapNode {
+  id: string;
+  actNumber: number;
+  chapterNumber: number;
+  code: string;
+  title: string;
+  region: string;
+  summary: string;
+  estimatedMinutes: string;
+  symbol: MapNodeSymbol;
+  artworkUrl?: string;
+  x: number; // Position sur la carte (0..1000)
+  y: number; // Position sur la carte (0..1400)
+  branchTag?: string;
+  unlockCondition: StoryUnlockCondition;
+  isPlayable: boolean;
+}
+
+export interface AdventureMapEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  controlX: number;
+  controlY: number;
+  isBranchSplit?: boolean;
+  branchLabel?: string;
+  branchChoice?: {
+    key: string;
+    value: string;
+  };
 }

@@ -1,15 +1,266 @@
-import { ChapterModule } from '../types/yori';
 import { ASSETS, DEFAULT_PLAYER_DECK_IDS } from '../data/cards';
+import {
+  getHeroDisplayName,
+  getSubRegionNarrativeName,
+  STORY_CHOICE_KEYS,
+} from '../data/storyChoices';
+import { CampaignProgress, ChapterModule, DialogueNode } from '../types/yori';
+
+function buildChapter1Intro(progress?: CampaignProgress): DialogueNode[] {
+  const hero = progress ? getHeroDisplayName(progress) : 'Initié';
+  const subRegion = progress
+    ? getSubRegionNarrativeName(progress.cameroonSubRegion)
+    : 'les rives du Wouri';
+
+  return [
+    {
+      id: 'c1_n1',
+      speaker: 'Voix du Récit',
+      speakerRole: 'L’Aube sur le Wouri',
+      portraitUrl: ASSETS.storyWouriDawn,
+      sceneMotion: 'zoom_in',
+      ambientMood: 'dawn',
+      text: 'Avant même que le soleil ne perce la brume du Wouri, les eaux portent la mémoire d’un pacte fissuré. Jadis, les gardiens des côtes, les forgerons des plateaux et les veilleurs de la grande forêt parlaient d’une seule voix.',
+      philosophicalNote: 'Ce qui fut brisé par orgueil ne se répare que par des actes lucides.',
+      nextNodeId: 'c1_n2',
+    },
+    {
+      id: 'c1_n2',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Gardien du Seuil',
+      portraitUrl: ASSETS.storyNjohThreshold,
+      sceneMotion: 'pan_right',
+      ambientMood: 'embers',
+      text: `Approche du foyer, ${hero}. Tu portes encore sur tes pas la poussière de ${subRegion}. Moi, je veille sur cette table d’argile depuis la nuit où le Conseil des Lignées s’est dispersé dans le silence.`,
+      nextNodeId: 'c1_n3',
+    },
+    {
+      id: 'c1_n3',
+      speaker: hero,
+      speakerRole: 'Jeune Initié',
+      portraitUrl: ASSETS.heroInitiate,
+      sceneMotion: 'float_focus',
+      ambientMood: 'dawn',
+      text: 'Dans nos villages, on murmure que l’Île Jebale retient une tablette engloutie depuis deux générations. Si le fleuve et la forêt se déchirent encore aujourd’hui, pourquoi les Anciens refusent-ils d’ouvrir ce dossier ?',
+      nextNodeId: 'c1_n4',
+    },
+    {
+      id: 'c1_n4',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Gardien du Seuil',
+      portraitUrl: ASSETS.guardianElder,
+      sceneMotion: 'zoom_in',
+      ambientMood: 'embers',
+      text: 'Parce qu’une vérité jetée sans discernement devient une torche dans un grenier sec. Avant que ta pirogue ne quitte cette rive pour Jebale, dis-moi quelle intention gouverne ta main.',
+      choices: [
+        {
+          id: 'c1_choice_sagesse_1',
+          label: '« Comprendre ce que les Anciens ont voulu protéger avant de juger. »',
+          consequenceHint: '+2 Sagesse · +600 PV initiaux · Respect des Anciens',
+          sagesseDelta: 2,
+          ruptureDelta: 0,
+          choiceKey: STORY_CHOICE_KEYS.C1_SERMENT,
+          choiceValue: 'ecoute',
+          nextNodeId: 'c1_n5_sagesse',
+          boon: {
+            id: 'boon_patience',
+            label: 'Sérénité du Ngondo (+600 PV initiaux)',
+            extraHp: 600,
+          },
+        },
+        {
+          id: 'c1_choice_rupture_1',
+          label: '« Le silence des Anciens étouffe l’avenir : je veux des actes francs. »',
+          consequenceHint: '+2 Rupture · +2 Souffle initial · Voie audacieuse',
+          sagesseDelta: 0,
+          ruptureDelta: 2,
+          choiceKey: STORY_CHOICE_KEYS.C1_SERMENT,
+          choiceValue: 'audace',
+          nextNodeId: 'c1_n5_rupture',
+          boon: {
+            id: 'boon_rupture',
+            label: 'Élan de Rupture (+2 Souffle dès le tour 1)',
+            extraStartBreath: 2,
+          },
+        },
+      ],
+    },
+    {
+      id: 'c1_n5_sagesse',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Gardien du Seuil',
+      portraitUrl: ASSETS.jenguCard,
+      sceneMotion: 'pan_left',
+      ambientMood: 'water',
+      text: `Voilà une parole rare, ${hero}. L’eau du Wouri semble docile sous la rame, pourtant elle déplace des troncs entiers quand vient la crue. Prêtresse Ekambi saura entendre une telle patience — si tu sais aussi tenir bon dans la tempête.`,
+      nextNodeId: 'c1_n6_caverne',
+    },
+    {
+      id: 'c1_n5_rupture',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Gardien du Seuil',
+      portraitUrl: ASSETS.ngangCard,
+      sceneMotion: 'pan_left',
+      ambientMood: 'embers',
+      text: `Quelle flamme dans ton regard, ${hero} ! Je retrouve l’ardeur des émissaires de la grande forêt. Mais rappelle-toi la panthère : celle qui bondit sans sonder les fourrés s’empale sur ses propres ronces.`,
+      nextNodeId: 'c1_n6_caverne',
+    },
+    {
+      id: 'c1_n6_caverne',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Mémoire des Tablettes',
+      portraitUrl: ASSETS.storyNgogCavern,
+      sceneMotion: 'zoom_out',
+      ambientMood: 'ether',
+      text: 'Regarde ces tablettes devant toi. Aucun combattant n’est un simple pion : lorsqu’il tombe ou que tu le sacrifies pour appeler une divinité, son souffle rejoint le Monde des Ancêtres. La victoire a toujours un coût.',
+      nextNodeId: 'c1_n7_nyambe',
+    },
+    {
+      id: 'c1_n7_nyambe',
+      speaker: 'Écho de Nyambe',
+      speakerRole: 'L’Épreuve du Sacrifice',
+      portraitUrl: ASSETS.nyambeCard,
+      sceneMotion: 'float_focus',
+      ambientMood: 'ether',
+      text: 'Quand l’étau se resserrera sur le plateau et qu’il faudra livrer un allié au feu du rituel pour inverser le cours du destin, quel serment guidera ton geste ?',
+      choices: [
+        {
+          id: 'c1_choice_sagesse_2',
+          label: '« Ne sacrifier qu’en dernier recours, en honorant ceux qui tombent. »',
+          consequenceHint: '+1 Sagesse · Sceau du Ngondo en main',
+          sagesseDelta: 1,
+          ruptureDelta: 0,
+          choiceKey: STORY_CHOICE_KEYS.C1_SACRIFICE,
+          choiceValue: 'lignee',
+          nextNodeId: 'c1_n8_ready',
+          boon: {
+            id: 'boon_sceau',
+            label: 'Prudence Sacrée (Sceau du Ngondo en main)',
+            bonusStartCardId: 'pie_ngondo',
+          },
+        },
+        {
+          id: 'c1_choice_rupture_2',
+          label: '« J’assumerai chaque tribut sans trembler si l’avenir l’exige. »',
+          consequenceHint: '+1 Rupture · Tam-Tam Parleur en main',
+          sagesseDelta: 0,
+          ruptureDelta: 1,
+          choiceKey: STORY_CHOICE_KEYS.C1_SACRIFICE,
+          choiceValue: 'destin',
+          nextNodeId: 'c1_n8_ready',
+          boon: {
+            id: 'boon_tamtam',
+            label: 'Ferveur du Tambour (Tam-Tam Parleur en main)',
+            bonusStartCardId: 'esp_tamtam_appel',
+          },
+        },
+      ],
+    },
+    {
+      id: 'c1_n8_ready',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Table du Seuil',
+      portraitUrl: ASSETS.arenaTable,
+      sceneMotion: 'zoom_in',
+      ambientMood: 'embers',
+      tutorialBadge: 'Rite d’Initiation · Duel Guidé',
+      text: `Ton serment est scellé dans l’argile, ${hero}. Assieds-toi face à moi : durant ce premier duel, je guiderai chacun de tes gestes afin que tu comprennes le poids réel de tes décisions avant d’affronter l’Île Jebale.`,
+      nextNodeId: null,
+    },
+  ];
+}
+
+function buildChapter1Epilogue(
+  winner: 'player' | 'ai',
+  progress?: CampaignProgress
+): DialogueNode[] {
+  const hero = progress ? getHeroDisplayName(progress) : 'Initié';
+  const serment = progress?.storyChoices?.[STORY_CHOICE_KEYS.C1_SERMENT] ?? 'ecoute';
+  const sacrifice = progress?.storyChoices?.[STORY_CHOICE_KEYS.C1_SACRIFICE] ?? 'lignee';
+
+  if (winner === 'ai') {
+    return [
+      {
+        id: 'epi_d1',
+        speaker: 'Maître Njoh',
+        speakerRole: 'Gardien du Seuil',
+        portraitUrl: ASSETS.guardianElder,
+        sceneMotion: 'zoom_in',
+        ambientMood: 'embers',
+        text: `Ta main a cédé aujourd’hui, ${hero}, mais l’argile humide se pétrit de nouveau. Observe où ton Souffle s’est dispersé et reprends place devant la table : l’Île Jebale exige une maîtrise sans faille.`,
+        philosophicalNote: 'La défaite n’est une honte que pour celui qui refuse d’en lire la trace.',
+        nextNodeId: null,
+      },
+    ];
+  }
+
+  if (serment === 'ecoute') {
+    return [
+      {
+        id: 'epi_s1',
+        speaker: 'Maître Njoh',
+        speakerRole: 'Gardien du Seuil',
+        portraitUrl: ASSETS.storyNjohThreshold,
+        sceneMotion: 'zoom_in',
+        ambientMood: 'dawn',
+        text: `Tu as tenu ta parole, ${hero}. Même à l’instant d’appeler Nyambe sur la table, tu n’as jamais frappé par simple vanité. Prends cette marque de passage : Prêtresse Ekambi reconnaîtra en toi celui qui sait écouter les eaux.`,
+        philosophicalNote:
+          sacrifice === 'lignee'
+            ? 'Chapitre 1 accompli · Votre prudence et votre respect des lignées vous précèdent à Jebale.'
+            : 'Chapitre 1 accompli · Votre retenue s’allie à une volonté ferme d’assumer le coût du rite.',
+        nextNodeId: 'epi_s2',
+      },
+      {
+        id: 'epi_s2',
+        speaker: 'Voix du Récit',
+        speakerRole: 'Cap sur l’Île Jebale',
+        portraitUrl: ASSETS.storyJebaleSanctuary,
+        sceneMotion: 'pan_right',
+        ambientMood: 'water',
+        text: 'Déjà la brume du soir se lève sur les mangroves du Wouri. Là-bas, sur l’Île Jebale, une querelle vieille de deux générations vient d’éclater autour de la Tablette Engloutie.',
+        nextNodeId: null,
+      },
+    ];
+  }
+
+  return [
+    {
+      id: 'epi_r1',
+      speaker: 'Maître Njoh',
+      speakerRole: 'Gardien du Seuil',
+      portraitUrl: ASSETS.storyNjohThreshold,
+      sceneMotion: 'zoom_in',
+      ambientMood: 'embers',
+      text: `Quelle résolution, ${hero} ! Tu as prouvé que ton audace n’était pas vaine : tu sais désormais ce qu’il en coûte d’éveiller les puissances anciennes. Va vers l’Île Jebale, mais prends garde : Ekambi se méfie de ceux qui bousculent les serments.`,
+      philosophicalNote:
+        sacrifice === 'destin'
+          ? 'Chapitre 1 accompli · Votre fougue et votre acceptation du tribut éveilleront des alliés comme des rivaux.'
+          : 'Chapitre 1 accompli · Vous refusez les faux-semblants, mais gardez la mesure face aux lignées.',
+      nextNodeId: 'epi_r2',
+    },
+    {
+      id: 'epi_r2',
+      speaker: 'Voix du Récit',
+      speakerRole: 'Cap sur l’Île Jebale',
+      portraitUrl: ASSETS.storyJebaleSanctuary,
+      sceneMotion: 'pan_right',
+      ambientMood: 'water',
+      text: 'Une pirogue sans fanal t’attend au pied de la berge. À l’horizon, les tambours de Jebale résonnent plus fort que de coutume : un émissaire venu des terres intérieures défie déjà la prêtresse du Ngondo.',
+      nextNodeId: null,
+    },
+  ];
+}
 
 export const ACTE1_CHAPITRE1: ChapterModule = {
   id: 'acte1_chapitre1',
   actNumber: 1,
   actTitle: 'Acte I · Cameroun — Les Racines du Destin',
   chapterNumber: 1,
+  chapterCode: '01',
   title: 'Le Seuil du Wouri',
   region: 'Estuaire du Wouri · Sanctuaire de l’Argile',
   summary:
-    'Votre premier rite de passage face à Maître Njoh. Maîtrisez le Souffle accumulable, les 7 Affinités, les Sacrifices conscients et le Monde des Ancêtres.',
+    'Votre premier rite de passage face à Maître Njoh. Scellez votre serment d’initié et maîtrisez le Souffle, les postures, les Pièges et le sacrifice ancestral.',
   estimatedMinutes: '10 - 15 min',
   isPlayable: true,
   opponentName: 'Maître Njoh',
@@ -49,148 +300,8 @@ export const ACTE1_CHAPITRE1: ChapterModule = {
     'evt_crue_wouri',
     'evt_foret_sacree',
   ],
-  introNodes: [
-    {
-      id: 'c1_n1',
-      speaker: 'Voix du Récit',
-      speakerRole: 'L’Aube du Wouri',
-      portraitUrl: ASSETS.storyWouriDawn,
-      sceneMotion: 'zoom_in',
-      ambientMood: 'dawn',
-      text: 'Sur les eaux du Wouri, nos ancêtres ont gravé leurs choix dans l’histoire. À toi de décider si tu les répètes ou si tu forges une autre voie.',
-      philosophicalNote: 'Tes choix orientent le récit entre Sagesse et Rupture.',
-      nextNodeId: 'c1_n2',
-    },
-    {
-      id: 'c1_n2',
-      speaker: 'Ngog Lituba',
-      speakerRole: 'Les 7 Affinités',
-      portraitUrl: ASSETS.storyNgogCavern,
-      sceneMotion: 'pan_right',
-      ambientMood: 'embers',
-      tutorialBadge: 'Règle 1/3 · 8 000 PV · 30 Cartes',
-      text: 'Trente tablettes unissent sept affinités : Feu, Eau, Terre, Air, Foudre, Végétation et Éther. Chacune possède ses forces et ses faiblesses.',
-      nextNodeId: 'c1_n3',
-    },
-    {
-      id: 'c1_n3',
-      speaker: 'Loi du Souffle',
-      speakerRole: 'Monde des Ancêtres',
-      portraitUrl: ASSETS.nyambeCard,
-      sceneMotion: 'float_focus',
-      ambientMood: 'ether',
-      tutorialBadge: 'Règle 2/3 · Souffle & Sacrifices',
-      text: 'Ton Souffle s’accumule à chaque tour. S’il manque pour invoquer une Divinité, sacrifie un allié — mais tout sacrifice coûte des PV et nourrit les Ancêtres.',
-      nextNodeId: 'c1_n4',
-    },
-    {
-      id: 'c1_n4',
-      speaker: 'Maître Njoh',
-      speakerRole: 'Gardien du Seuil',
-      portraitUrl: ASSETS.storyNjohThreshold,
-      sceneMotion: 'zoom_in',
-      ambientMood: 'embers',
-      text: 'Te voilà devant la table d’argile, jeune initié. Quelle intention guide ta main aujourd’hui ?',
-      choices: [
-        {
-          id: 'c1_choice_sagesse_1',
-          label: '« Écouter les anciens et réparer leurs fautes. »',
-          consequenceHint: '+2 Sagesse · +600 PV initiaux',
-          sagesseDelta: 2,
-          ruptureDelta: 0,
-          nextNodeId: 'c1_n5_sagesse',
-          boon: {
-            id: 'boon_patience',
-            label: 'Sérénité du Ngondo (+600 PV initiaux)',
-            extraHp: 600,
-          },
-        },
-        {
-          id: 'c1_choice_rupture_1',
-          label: '« Nos actes présents pèsent plus que les vieux serments. »',
-          consequenceHint: '+2 Rupture · +2 Souffle au tour 1',
-          sagesseDelta: 0,
-          ruptureDelta: 2,
-          nextNodeId: 'c1_n5_rupture',
-          boon: {
-            id: 'boon_rupture',
-            label: 'Élan de Rupture (+2 Souffle dès le tour 1)',
-            extraStartBreath: 2,
-          },
-        },
-      ],
-    },
-    {
-      id: 'c1_n5_sagesse',
-      speaker: 'Maître Njoh',
-      speakerRole: 'Gardien du Seuil',
-      portraitUrl: ASSETS.jenguCard,
-      sceneMotion: 'pan_left',
-      ambientMood: 'water',
-      tutorialBadge: 'Règle 3/3 · Postures & Pièges',
-      text: 'Parole lucide. Place tes Combattants en Attaque ou en Défense pour protéger tes PV, et dissimule tes Pièges sous l’argile.',
-      nextNodeId: 'c1_n6_arena',
-    },
-    {
-      id: 'c1_n5_rupture',
-      speaker: 'Maître Njoh',
-      speakerRole: 'Gardien du Seuil',
-      portraitUrl: ASSETS.ngangCard,
-      sceneMotion: 'pan_left',
-      ambientMood: 'embers',
-      tutorialBadge: 'Règle 3/3 · Postures & Pièges',
-      text: 'Quelle fougue ! Mais la force brute ne suffit pas : maîtrise les postures Attaque/Défense, les affinités et les Pièges cachés.',
-      nextNodeId: 'c1_n6_arena',
-    },
-    {
-      id: 'c1_n6_arena',
-      speaker: 'Maître Njoh',
-      speakerRole: 'Table du Seuil',
-      portraitUrl: ASSETS.arenaTable,
-      sceneMotion: 'zoom_out',
-      ambientMood: 'embers',
-      text: '3 combattants, 2 soutiens, 2 pièges, 1 artefact et 1 événement partagé. Quand l’heure sera critique, assumeras-tu le prix du sacrifice ?',
-      choices: [
-        {
-          id: 'c1_choice_sagesse_2',
-          label: '« Uniquement pour préserver la lignée et sa mémoire. »',
-          consequenceHint: '+1 Sagesse · « Sceau du Ngondo » en main',
-          sagesseDelta: 1,
-          ruptureDelta: 0,
-          nextNodeId: 'c1_n7_ready',
-          boon: {
-            id: 'boon_sceau',
-            label: 'Prudence Sacrée (Sceau du Ngondo en main)',
-            bonusStartCardId: 'pie_ngondo',
-          },
-        },
-        {
-          id: 'c1_choice_rupture_2',
-          label: '« J’assume chaque sacrifice pour forcer le destin ! »',
-          consequenceHint: '+1 Rupture · « Tam-Tam Parleur » en main',
-          sagesseDelta: 0,
-          ruptureDelta: 1,
-          nextNodeId: 'c1_n7_ready',
-          boon: {
-            id: 'boon_tamtam',
-            label: 'Ferveur du Tambour (Tam-Tam Parleur en main)',
-            bonusStartCardId: 'esp_tamtam_appel',
-          },
-        },
-      ],
-    },
-    {
-      id: 'c1_n7_ready',
-      speaker: 'Maître Njoh',
-      speakerRole: 'Gardien du Seuil',
-      portraitUrl: ASSETS.guardianElder,
-      sceneMotion: 'zoom_in',
-      ambientMood: 'embers',
-      tutorialBadge: 'Tutoriel interactif prêt',
-      text: 'Ton serment est scellé. Je t’affronte maintenant : chaque phase du duel te guidera pas à pas.',
-      nextNodeId: null,
-    },
-  ],
+  introNodes: buildChapter1Intro(),
+  buildIntroNodes: (progress) => buildChapter1Intro(progress),
   tutorialSteps: [
     {
       id: 'tuto_1_summon',
@@ -198,8 +309,8 @@ export const ACTE1_CHAPITRE1: ChapterModule = {
       requiredPhase: 'ACTION',
       title: 'Leçon 1 · Le Souffle & Les 9 Emplacements',
       instruction:
-        'Touchez une carte de votre main (5 cartes au départ). Le Souffle non dépensé s’accumule de tour en tour ! Posez un Combattant en Attaque ou Défense, un Soutien ou un Piège.',
-      hint: 'Regardez l’affinité de chaque carte : Eau bat Feu, Feu bat Végétation et Air, Foudre bat Eau et Air...',
+        'Touchez une carte de votre main (5 cartes au départ). Le Souffle non dépensé s’accumule de tour en tour !',
+      hint: 'Affinités : Eau > Feu > Végétation > Eau, et Terre > Foudre > Air > Terre.',
     },
     {
       id: 'tuto_2_combat',
@@ -207,8 +318,8 @@ export const ACTE1_CHAPITRE1: ChapterModule = {
       requiredPhase: 'COMBAT',
       title: 'Leçon 2 · Affrontement, Défense & Affinités',
       instruction:
-        'En phase Combat, touchez votre Combattant en Attaque puis sa cible. Attaque vs Attaque détruit le plus faible ; contre Défense, l’ATK doit dépasser la DEF !',
-      hint: 'Un avantage d’affinité ajoute +350 ATK au choc ! Vous ne pouvez pas frapper l’adversaire directement tant qu’il a des combattants.',
+        'En phase Combat, touchez votre Combattant en Attaque puis sa cible.',
+      hint: 'Un avantage élémentaire confère +25 % de puissance (+25 %) et une résistance -20 %.',
     },
     {
       id: 'tuto_3_ancestors',
@@ -216,72 +327,14 @@ export const ACTE1_CHAPITRE1: ChapterModule = {
       requiredPhase: 'ACTION',
       title: 'Leçon 3 · Sacrifices, Évolution & Monde des Ancêtres',
       instruction:
-        'Si vous manquez de Souffle, vous pouvez sacrifier un combattant allié (attention aux conséquences !). Pensez aussi à consulter le Monde des Ancêtres pour activer les pouvoirs des Ancêtres tombés.',
-      hint: 'Certaines cartes peuvent aussi évoluer volontairement depuis leur fiche sur le plateau quand leur condition est remplie !',
+        'Sacrifiez un combattant allié si nécessaire pour appeler une Divinité.',
+      hint: 'Consultez aussi le Monde des Ancêtres et les évolutions volontaires.',
     },
   ],
   epilogues: {
-    sagesseVictory: [
-      {
-        id: 'epi_s1',
-        speaker: 'Maître Njoh',
-        speakerRole: 'Gardien du Seuil',
-        portraitUrl: ASSETS.storyNjohThreshold,
-        sceneMotion: 'zoom_in',
-        ambientMood: 'dawn',
-        text: 'Tu as vaincu sans céder à l’ivresse du coup fatal. Tes Pièges ont parlé au moment juste, et tu as respecté le souffle et la mémoire de chaque Ancêtre.',
-        philosophicalNote:
-          'Fin du Chapitre 1 (Voie de la Sagesse) : Vous recevez la Tablette du Wouri. Le destin n’efface pas les racines, il les éclaire.',
-        nextNodeId: 'epi_s2',
-      },
-      {
-        id: 'epi_s2',
-        speaker: 'Voix du Récit',
-        speakerRole: 'Chronique des Origines',
-        portraitUrl: ASSETS.storyWouriDawn,
-        sceneMotion: 'zoom_out',
-        ambientMood: 'dawn',
-        text: 'Derrière l’estuaire s’étendent déjà les collines de la Sanaga et les hauts plateaux des Grassfields. Ton nom commence à être murmuré dans le Grimoire des Actes.',
-        nextNodeId: null,
-      },
-    ],
-    ruptureVictory: [
-      {
-        id: 'epi_r1',
-        speaker: 'Maître Njoh',
-        speakerRole: 'Gardien du Seuil',
-        portraitUrl: ASSETS.storyNjohThreshold,
-        sceneMotion: 'zoom_in',
-        ambientMood: 'embers',
-        text: 'Quelle fougue ! Tu as brisé ma garde par l’audace et assumé le prix du sacrifice. Les anciens eux-mêmes frémiraient devant une volonté qui refuse de s’agenouiller.',
-        philosophicalNote:
-          'Fin du Chapitre 1 (Voie de la Rupture) : Vous forgez votre propre marque dans le bois sacré. Mais souviens-toi : chaque sacrifice laisse une dette dans l’histoire.',
-        nextNodeId: 'epi_r2',
-      },
-      {
-        id: 'epi_r2',
-        speaker: 'Voix du Récit',
-        speakerRole: 'Chronique des Origines',
-        portraitUrl: ASSETS.heroInitiate,
-        sceneMotion: 'pan_right',
-        ambientMood: 'embers',
-        text: 'Le Seuil du Wouri s’ouvre devant toi. Chaque province du Cameroun mettra désormais ta détermination à l’épreuve.',
-        nextNodeId: null,
-      },
-    ],
-    defeatLesson: [
-      {
-        id: 'epi_d1',
-        speaker: 'Maître Njoh',
-        speakerRole: 'Gardien du Seuil',
-        portraitUrl: ASSETS.guardianElder,
-        sceneMotion: 'zoom_in',
-        ambientMood: 'embers',
-        text: 'Ta volonté a plié aujourd’hui, jeune initié, mais cette défaite n’est pas une condamnation. Regarde pourquoi ta ligne a cédé : as-tu négligé les affinités, ou sous-estimé le Monde des Ancêtres ?',
-        philosophicalNote:
-          'Enseignement du Seuil : La défaite est une graine si l’on examine ses propres actes. Ajustez vos 30 cartes dans le Grimoire ou relevez le défi.',
-        nextNodeId: null,
-      },
-    ],
+    sagesseVictory: buildChapter1Epilogue('player'),
+    ruptureVictory: buildChapter1Epilogue('player'),
+    defeatLesson: buildChapter1Epilogue('ai'),
   },
+  buildEpilogueNodes: (winner, progress) => buildChapter1Epilogue(winner, progress),
 };

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AFFINITY_META, FAMILY_LABELS } from '../data/affinities';
-import { CARD_MAP } from '../data/cards';
+import { ASSETS, CARD_MAP } from '../data/cards';
 import {
   AttackVisualInfo,
   EngineActionOutcome,
@@ -39,7 +39,7 @@ import {
   toggleFighterPosture,
 } from '../engine/duelEngine';
 import { getGuidedTutorialDirective } from '../engine/guidedTutorial';
-import { DuelState, Posture, ShakeIntensity, TutorialStep, VisualVfx } from '../types/yori';
+import { Affinity, DuelState, Posture, ShakeIntensity, TutorialStep, VisualVfx } from '../types/yori';
 import {
   playCardSnapSound,
   playDrumSound,
@@ -47,7 +47,7 @@ import {
   playVictoryFanfare,
   triggerHaptic,
 } from '../utils/feedback';
-import { CardArt } from './CardArt';
+import { CardArt, renderAffinitySymbol } from './CardArt';
 import { CardView } from './CardView';
 
 interface DuelArenaProps {
@@ -88,10 +88,41 @@ interface CenterDamageState {
   subLabel: string;
   isDamage: boolean;
   isCounter: boolean;
+  isBlocked: boolean;
+  affinity: Affinity;
   affinityColor: string;
 }
 
+interface DrawAnimState {
+  key: number;
+  side: 'player' | 'ai';
+}
+
 const LANE_X = ['18%', '50%', '82%'] as const;
+
+const AMBIENT_MOTES = [
+  { left: '12%', top: '36%', dx: '12px', dur: '6.5s', delay: '0s', size: 3 },
+  { left: '28%', top: '62%', dx: '-10px', dur: '7.4s', delay: '1.1s', size: 2.5 },
+  { left: '48%', top: '48%', dx: '16px', dur: '8.2s', delay: '0.4s', size: 3.5 },
+  { left: '66%', top: '58%', dx: '-14px', dur: '6.9s', delay: '2.2s', size: 2.5 },
+  { left: '84%', top: '42%', dx: '10px', dur: '7.8s', delay: '1.6s', size: 3 },
+  { left: '38%', top: '26%', dx: '-8px', dur: '8.6s', delay: '2.8s', size: 2.5 },
+  { left: '72%', top: '72%', dx: '14px', dur: '7.1s', delay: '0.8s', size: 3 },
+];
+
+function buildLightningPoints(fromX: string, fromY: string, toX: string, toY: string): string {
+  const fx = parseFloat(fromX);
+  const fy = parseFloat(fromY);
+  const tx = parseFloat(toX);
+  const ty = parseFloat(toY);
+  const mx1 = fx + (tx - fx) * 0.28 + (fx <= 50 ? 6 : -6);
+  const my1 = fy + (ty - fy) * 0.28;
+  const mx2 = fx + (tx - fx) * 0.56 - (fx <= 50 ? 7 : -7);
+  const my2 = fy + (ty - fy) * 0.56;
+  const mx3 = fx + (tx - fx) * 0.8 + (fx <= 50 ? 4 : -4);
+  const my3 = fy + (ty - fy) * 0.8;
+  return `${fx},${fy} ${mx1},${my1} ${mx2},${my2} ${mx3},${my3} ${tx},${ty}`;
+}
 
 export const DuelArena: React.FC<DuelArenaProps> = ({
   initialState,
@@ -122,9 +153,11 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
   const [vfxList, setVfxList] = useState<VisualVfx[]>([]);
   const [slotAnims, setSlotAnims] = useState<SlotAnimMap>({});
   const [trapBanner, setTrapBanner] = useState<string | null>(null);
-  const [phaseBanner, setPhaseBanner] = useState<{ text: string; key: number } | null>(null);
+  const [phaseBanner, setPhaseBanner] = useState<{ text: string; accent?: string; key: number } | null>(null);
   const [strikeOverlay, setStrikeOverlay] = useState<StrikeOverlayState | null>(null);
   const [centerDamage, setCenterDamage] = useState<CenterDamageState | null>(null);
+  const [drawAnim, setDrawAnim] = useState<DrawAnimState | null>(null);
+  const [ancestorPulseSide, setAncestorPulseSide] = useState<'player' | 'ai' | null>(null);
   const [acknowledgedBriefingIds, setAcknowledgedBriefingIds] = useState<string[]>([]);
   const lastStepDelayRef = useRef<number>(680);
   const timersRef = useRef<number[]>([]);
@@ -145,10 +178,12 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
     setTrapBanner(null);
     setStrikeOverlay(null);
     setCenterDamage(null);
+    setDrawAnim(null);
+    setAncestorPulseSide(null);
     setAcknowledgedBriefingIds([]);
     lastStepDelayRef.current = 680;
-    setPhaseBanner({ text: 'Que le Duel Commence !', key: Date.now() });
-    const pt = window.setTimeout(() => setPhaseBanner(null), 1000);
+    setPhaseBanner({ text: 'Que le Duel Commence !', accent: '#D4A853', key: Date.now() });
+    const pt = window.setTimeout(() => setPhaseBanner(null), 1050);
     timersRef.current.push(pt);
   }, [initialState]);
 
@@ -176,43 +211,70 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
       const prev = duelRef.current;
       const next = outcome.state;
 
+      // Animation de pioche (deck -> main)
+      if (next.player.deck.length < prev.player.deck.length && next.player.hand.length > prev.player.hand.length) {
+        const dKey = Date.now() + 11;
+        setDrawAnim({ key: dKey, side: 'player' });
+        const dt = window.setTimeout(() => {
+          setDrawAnim((c) => (c?.key === dKey ? null : c));
+        }, 560);
+        timersRef.current.push(dt);
+      }
+
+      // Impulsion Monde des Ancêtres si une carte rejoint/quitte ou un Ancêtre agit
+      if (
+        next.player.ancestorsWorld.length !== prev.player.ancestorsWorld.length ||
+        next.player.usedAncestorUids.length !== prev.player.usedAncestorUids.length
+      ) {
+        setAncestorPulseSide('player');
+        const at = window.setTimeout(() => setAncestorPulseSide(null), 820);
+        timersRef.current.push(at);
+      } else if (
+        next.ai.ancestorsWorld.length !== prev.ai.ancestorsWorld.length ||
+        next.ai.usedAncestorUids.length !== prev.ai.usedAncestorUids.length
+      ) {
+        setAncestorPulseSide('ai');
+        const at = window.setTimeout(() => setAncestorPulseSide(null), 820);
+        timersRef.current.push(at);
+      }
+
       (['player', 'ai'] as const).forEach((side) => {
         for (let i = 0; i < 3; i += 1) {
           const prevF = prev[side].fighters[i];
           const nextF = next[side].fighters[i];
 
           if (nextF && (!prevF || prevF.uid !== nextF.uid)) {
-            triggerSlotAnim(`${side}_f_${i}`, 'animate-card-summon', 420);
+            triggerSlotAnim(`${side}_f_${i}`, 'animate-card-summon', 440);
           } else if (prevF && nextF && prevF.uid === nextF.uid) {
             if (prevF.cardId !== nextF.cardId) {
-              triggerSlotAnim(`${side}_f_${i}`, 'animate-evolution-burst', 650);
+              triggerSlotAnim(`${side}_f_${i}`, 'animate-evolution-burst', 760);
             } else if (prevF.posture !== nextF.posture) {
               triggerSlotAnim(`${side}_f_${i}`, 'animate-posture-shift', 280);
             } else if (!prevF.hasAttackedThisTurn && nextF.hasAttackedThisTurn) {
               triggerSlotAnim(
                 `${side}_f_${i}`,
                 side === 'player' ? 'animate-attack-up' : 'animate-attack-down',
-                380
+                400
               );
             } else if (
               nextF.currentAtk < prevF.currentAtk ||
               nextF.currentDef < prevF.currentDef
             ) {
-              triggerSlotAnim(`${side}_f_${i}`, 'animate-hit-recoil', 360);
+              triggerSlotAnim(`${side}_f_${i}`, 'animate-hit-recoil', 380);
             }
           }
         }
 
         for (let i = 0; i < 2; i += 1) {
           if (!prev[side].traps[i] && next[side].traps[i]) {
-            triggerSlotAnim(`${side}_t_${i}`, 'animate-seal-set', 280);
+            triggerSlotAnim(`${side}_t_${i}`, 'animate-seal-set', 300);
           }
         }
       });
 
       outcome.vfx.forEach((v) => {
         if (v.kind === 'SLASH' && v.slotIndex !== undefined && v.targetSide !== 'center') {
-          triggerSlotAnim(`${v.targetSide}_f_${v.slotIndex}`, 'animate-hit-recoil', 360);
+          triggerSlotAnim(`${v.targetSide}_f_${v.slotIndex}`, 'animate-hit-recoil', 380);
         }
       });
 
@@ -233,11 +295,11 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
         const strikeKey = Date.now() + Math.floor(Math.random() * 1000);
         setStrikeOverlay({ key: strikeKey, info, fromX, fromY, toX, toY });
-        lastStepDelayRef.current = 1180;
+        lastStepDelayRef.current = 1240;
 
         const clearStrike = window.setTimeout(() => {
           setStrikeOverlay((curr) => (curr?.key === strikeKey ? null : curr));
-        }, 700);
+        }, 720);
         timersRef.current.push(clearStrike);
 
         const affHex = AFFINITY_META[info.attackerAffinity].colorHex;
@@ -249,6 +311,8 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             subLabel: info.subLabel,
             isDamage: info.damageAmount > 0,
             isCounter: info.damagedSide === info.attackerSide && info.damageAmount > 0,
+            isBlocked: Boolean(info.blockedByDefense),
+            affinity: info.attackerAffinity,
             affinityColor: affHex,
           });
           setShake((p) => ({
@@ -281,12 +345,20 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           next.activeSide === 'player'
             ? `Tour ${next.turn} · À vous d’agir`
             : `Tour de ${next.ai.name}`;
-        setPhaseBanner({ text: label, key: Date.now() });
+        setPhaseBanner({
+          text: label,
+          accent: next.activeSide === 'player' ? '#D4A853' : '#E38562',
+          key: Date.now(),
+        });
         const pt = window.setTimeout(() => setPhaseBanner(null), 980);
         timersRef.current.push(pt);
       } else if (next.phase !== prev.phase && next.activeSide === 'player') {
         const label = next.phase === 'COMBAT' ? 'Phase de Combat' : 'Phase d’Action';
-        setPhaseBanner({ text: label, key: Date.now() });
+        setPhaseBanner({
+          text: label,
+          accent: next.phase === 'COMBAT' ? '#FF8C5A' : '#D4A853',
+          key: Date.now(),
+        });
         const pt = window.setTimeout(() => setPhaseBanner(null), 860);
         timersRef.current.push(pt);
       }
@@ -315,7 +387,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         const vt = window.setTimeout(() => {
           const ids = new Set(outcome.vfx.map((v) => v.id));
           setVfxList((p) => p.filter((item) => !ids.has(item.id)));
-        }, 980);
+        }, 1020);
         timersRef.current.push(vt);
       }
     },
@@ -550,24 +622,71 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
       <div className="pointer-events-none absolute inset-0 z-30 overflow-visible">
         {matches.map((v) => {
           const affColor = v.affinity ? AFFINITY_META[v.affinity].colorHex : '#D4A853';
-          if (v.kind === 'SHOCKWAVE' || v.kind === 'EVOLUTION') {
+
+          if (v.kind === 'SHIELD_BLOCK') {
             return (
               <div
                 key={v.id}
-                style={{ borderColor: affColor, backgroundColor: `${affColor}33` }}
+                className="animate-shield-block absolute left-1/2 top-1/2 flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#7CC0FF] bg-[#3B82C4]/25 shadow-[0_0_24px_rgba(124,192,255,0.65)]"
+              >
+                <Shield className="h-8 w-8 text-[#B9E2FF]" />
+              </div>
+            );
+          }
+
+          if (v.kind === 'SHATTER') {
+            return (
+              <div
+                key={v.id}
+                style={{
+                  borderColor: affColor,
+                  boxShadow: `0 0 24px ${affColor}`,
+                }}
+                className="animate-shatter-burst absolute left-1/2 top-1/2 h-16 w-16 rounded-lg border-2 border-dashed bg-white/15"
+              />
+            );
+          }
+
+          if (v.kind === 'SHOCKWAVE' || v.kind === 'EVOLUTION' || v.kind === 'EVENT') {
+            return (
+              <div
+                key={v.id}
+                style={{
+                  borderColor: v.kind === 'EVOLUTION' ? '#FFD561' : affColor,
+                  backgroundColor: `${affColor}2E`,
+                  boxShadow: `0 0 26px ${affColor}70`,
+                }}
                 className="animate-shockwave absolute left-1/2 top-1/2 h-16 w-16 rounded-full border-2"
               />
             );
           }
+
+          if (v.kind === 'SUPPORT' || v.kind === 'ARTIFACT' || v.kind === 'ANCESTOR') {
+            return (
+              <div
+                key={v.id}
+                style={{
+                  borderColor: affColor,
+                  backgroundColor: `${affColor}26`,
+                }}
+                className="animate-shockwave absolute left-1/2 top-1/2 h-12 w-12 rounded-full border-2"
+              />
+            );
+          }
+
           if (v.kind === 'SLASH') {
             return (
               <div
                 key={v.id}
-                style={{ boxShadow: `0 0 20px ${affColor}` }}
-                className="animate-slash absolute left-1/2 top-1/2 h-2.5 w-24 rounded-full bg-gradient-to-r from-transparent via-[#FF8C5A] to-[#F2E8D5]"
+                style={{
+                  boxShadow: `0 0 22px ${affColor}`,
+                  backgroundImage: `linear-gradient(90deg, transparent, ${affColor}, #FFF4D9)`,
+                }}
+                className="animate-slash absolute left-1/2 top-1/2 h-2.5 w-24 rounded-full"
               />
             );
           }
+
           if (v.kind === 'TRAP_FLASH') {
             return (
               <div
@@ -576,15 +695,16 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               />
             );
           }
+
           return (
             <div
               key={v.id}
-              className={`animate-float-damage absolute left-1/2 top-1/3 rounded-md px-2 py-0.5 font-mono-num text-xs font-bold shadow-lg ${
+              className={`animate-float-damage absolute left-1/2 top-1/3 rounded-md border px-2 py-0.5 font-mono-num text-xs font-bold shadow-lg ${
                 v.kind === 'HEAL'
-                  ? 'bg-[#1D2D1F]/95 text-[#9AB87A]'
+                  ? 'border-[#9AB87A]/50 bg-[#18291A]/95 text-[#AEE888]'
                   : v.kind === 'BREATH'
-                  ? 'bg-[#2A201B]/95 text-[#D4A853]'
-                  : 'bg-[#3D1610]/95 text-[#FF9B7A]'
+                  ? 'border-[#D4A853]/50 bg-[#2A2018]/95 text-[#FFD561]'
+                  : 'border-[#FF8C5A]/50 bg-[#3A140E]/95 text-[#FF9E7D]'
               }`}
             >
               {v.label}
@@ -596,9 +716,8 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
   };
 
   const strikeAttackerCard = strikeOverlay ? CARD_MAP[strikeOverlay.info.attackerCardId] : null;
-  const strikeAffColor = strikeOverlay
-    ? AFFINITY_META[strikeOverlay.info.attackerAffinity].colorHex
-    : '#FF8547';
+  const strikeAff = strikeOverlay?.info.attackerAffinity ?? 'FEU';
+  const strikeAffColor = AFFINITY_META[strikeAff].colorHex;
 
   const selectedAllyFighter =
     selectedBoardFighterSlot !== null ? duel.player.fighters[selectedBoardFighterSlot] : null;
@@ -619,9 +738,10 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
     (!aiHasAnyFighter || Boolean(activeAttacker && CARD_MAP[activeAttacker.cardId]?.canDirectAttack));
 
   const activeEventDef = duel.activeEvent ? CARD_MAP[duel.activeEvent.cardId] : null;
+  const eventColor = activeEventDef ? AFFINITY_META[activeEventDef.affinity].colorHex : '#D4A853';
   const eventGlow = activeEventDef
     ? AFFINITY_META[activeEventDef.affinity].glowHex
-    : 'rgba(200,90,50,0.08)';
+    : 'rgba(200,90,50,0.12)';
 
   const aiHpRatio = Math.max(0, Math.min(100, (duel.ai.hp / Math.max(1, duel.ai.maxHp)) * 100));
   const playerHpRatio = Math.max(
@@ -632,44 +752,141 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
   return (
     <div
       key={shake.key}
-      className={`relative flex h-full w-full flex-col justify-between gap-1 overflow-hidden bg-[#18120F] px-2 py-1.5 pattern-ndop-subtle ${shakeClass}`}
+      className={`relative flex h-full w-full flex-col justify-between gap-1 overflow-hidden bg-[#130D0A] px-2 py-1.5 ${shakeClass}`}
     >
-      {/* Halo ambiant d'arène teinté par l'Événement actif */}
+      {/* TEXTURE DE PLATEAU SCULPTÉE + ORNEMENTS TRIBAUX */}
+      <img
+        src={ASSETS.arenaBoardCarved}
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-32"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1A0E0C]/85 via-[#140F0C]/55 to-[#16100B]/88"
+        aria-hidden="true"
+      />
+
+      {/* SÉPARATION TERRITORIALE SUBTILE (Adversaire en haut / Joueur en bas) */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-[47%] bg-gradient-to-b from-[#5E1D14]/18 via-[#3B1711]/10 to-transparent"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[47%] bg-gradient-to-t from-[#6E491E]/18 via-[#3D2915]/10 to-transparent"
+        aria-hidden="true"
+      />
+
+      {/* HALO AMBIANT RÉACTIF À L'ÉVÉNEMENT ACTIF */}
       <div
         className="pointer-events-none absolute inset-0 transition-all duration-700"
         style={{
-          background: `radial-gradient(circle at 50% 44%, ${eventGlow}, transparent 68%)`,
+          background: `radial-gradient(circle at 50% 45%, ${eventGlow}, transparent 68%)`,
         }}
         aria-hidden="true"
       />
 
-      {/* COUCHE D'ANIMATION D'ATTAQUE : TRAJECTOIRE + ANNEAU D'IMPACT + CARTE VOLANTE */}
+      {/* ANNEAU CÉRÉMONIEL ROTATIF AU CENTRE DE L'ARÈNE */}
+      <svg
+        viewBox="0 0 240 240"
+        className="animate-arena-energy pointer-events-none absolute left-1/2 top-[43%] h-52 w-52 -translate-x-1/2 -translate-y-1/2 opacity-30"
+        aria-hidden="true"
+      >
+        <circle
+          cx="120"
+          cy="120"
+          r="98"
+          fill="none"
+          stroke={eventColor}
+          strokeWidth="1"
+          strokeDasharray="6 8"
+        />
+        <polygon
+          points="120,16 224,120 120,224 16,120"
+          fill="none"
+          stroke={eventColor}
+          strokeOpacity="0.45"
+          strokeWidth="1"
+        />
+      </svg>
+
+      {/* PARTICULES ATMOSPHÉRIQUES SUBTILES */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {AMBIENT_MOTES.map((m, idx) => (
+          <span
+            key={idx}
+            style={
+              {
+                left: m.left,
+                top: m.top,
+                width: `${m.size}px`,
+                height: `${m.size}px`,
+                backgroundColor: eventColor,
+                boxShadow: `0 0 8px ${eventColor}`,
+                '--mote-dx': m.dx,
+                '--mote-dur': m.dur,
+                animationDelay: m.delay,
+              } as React.CSSProperties
+            }
+            className="animate-arena-mote absolute rounded-full opacity-0"
+          />
+        ))}
+      </div>
+
+      {/* COUCHE D'ANIMATION D'ATTAQUE : SIGNATURE PAR AFFINITÉ + CARTE VOLANTE */}
       {strikeOverlay && strikeAttackerCard ? (
         <div
           key={strikeOverlay.key}
           className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
         >
-          <svg className="absolute inset-0 h-full w-full" aria-hidden="true">
-            <line
-              x1={strikeOverlay.fromX}
-              y1={strikeOverlay.fromY}
-              x2={strikeOverlay.toX}
-              y2={strikeOverlay.toY}
-              stroke={strikeAffColor}
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeDasharray="10 6"
-              opacity="0.9"
-            />
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
+            {strikeAff === 'FOUDRE' ? (
+              <polyline
+                points={buildLightningPoints(
+                  strikeOverlay.fromX,
+                  strikeOverlay.fromY,
+                  strikeOverlay.toX,
+                  strikeOverlay.toY
+                )}
+                fill="none"
+                stroke="#FFE14D"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <line
+                x1={strikeOverlay.fromX}
+                y1={strikeOverlay.fromY}
+                x2={strikeOverlay.toX}
+                y2={strikeOverlay.toY}
+                stroke={strikeAffColor}
+                strokeWidth={strikeAff === 'TERRE' ? '2.2' : '1.4'}
+                strokeLinecap="round"
+                strokeDasharray={strikeAff === 'AIR' ? '3 2' : strikeAff === 'EAU' ? '5 2' : undefined}
+                opacity="0.92"
+              />
+            )}
             <circle
               cx={strikeOverlay.toX}
               cy={strikeOverlay.toY}
-              r="28"
+              r={strikeAff === 'EAU' ? '9' : '7'}
               fill="none"
               stroke={strikeAffColor}
-              strokeWidth="2.5"
-              opacity="0.7"
+              strokeWidth="0.9"
+              opacity="0.85"
             />
+            {strikeAff === 'ETHER' ? (
+              <circle
+                cx={strikeOverlay.toX}
+                cy={strikeOverlay.toY}
+                r="11"
+                fill="none"
+                stroke="#FFD561"
+                strokeWidth="0.5"
+                strokeDasharray="2 2"
+                opacity="0.85"
+              />
+            ) : null}
           </svg>
 
           <div
@@ -680,20 +897,40 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 '--to-x': strikeOverlay.toX,
                 '--to-y': strikeOverlay.toY,
                 borderColor: strikeAffColor,
-                boxShadow: `0 0 28px ${strikeAffColor}`,
+                boxShadow: `0 0 32px ${strikeAffColor}`,
               } as React.CSSProperties
             }
             className="animate-strike-travel absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1"
           >
             <CardArt
               card={strikeAttackerCard}
-              affinityOverride={strikeOverlay.info.attackerAffinity}
+              affinityOverride={strikeAff}
               className="h-14 w-full rounded-md"
             />
             <p className="mt-1 truncate text-center font-display text-[9px] font-bold text-[#F2E8D5]">
               {strikeAttackerCard.name}
             </p>
           </div>
+        </div>
+      ) : null}
+
+      {/* ANIMATION DE PIOCHE (DECK -> MAIN) */}
+      {drawAnim ? (
+        <div
+          key={drawAnim.key}
+          style={
+            {
+              '--draw-from-x': '-115px',
+              '--draw-from-y': '-48px',
+              '--draw-mid-y': '-28px',
+            } as React.CSSProperties
+          }
+          className="animate-draw-arc pointer-events-none absolute bottom-12 left-1/2 z-30 flex h-20 w-14 -translate-x-1/2 items-center justify-center rounded-xl border border-[#D4A853]/70 bg-gradient-to-b from-[#232D42] to-[#131926] shadow-2xl"
+        >
+          <svg viewBox="0 0 48 48" className="h-6 w-6 opacity-90" aria-hidden="true">
+            <polygon points="24,4 44,24 24,44 4,24" fill="none" stroke="#D4A853" strokeWidth="2.5" />
+            <circle cx="24" cy="24" r="5" fill="#4D78B8" stroke="#FFD561" strokeWidth="1.5" />
+          </svg>
         </div>
       ) : null}
 
@@ -711,27 +948,43 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             <div
               className="animate-impact-flash absolute inset-0"
               style={{
-                backgroundColor: centerDamage.isDamage
-                  ? `${centerDamage.affinityColor}36`
-                  : 'rgba(212,168,83,0.18)',
+                backgroundColor: centerDamage.isBlocked
+                  ? 'rgba(59, 130, 196, 0.24)'
+                  : centerDamage.isDamage
+                  ? `${centerDamage.affinityColor}38`
+                  : 'rgba(212,168,83,0.2)',
               }}
             />
             <motion.div
               initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: [0.4, 1.18, 1], opacity: 1 }}
+              animate={{ scale: [0.4, 1.16, 1], opacity: 1 }}
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className="relative flex flex-col items-center px-4 text-center"
             >
               <div
                 style={{
-                  borderColor: `${centerDamage.affinityColor}99`,
-                  boxShadow: `0 0 42px ${centerDamage.affinityColor}75`,
+                  borderColor: centerDamage.isBlocked
+                    ? 'rgba(124,192,255,0.8)'
+                    : `${centerDamage.affinityColor}AA`,
+                  boxShadow: centerDamage.isBlocked
+                    ? '0 0 38px rgba(59,130,196,0.65)'
+                    : `0 0 44px ${centerDamage.affinityColor}78`,
                 }}
-                className="rounded-2xl border bg-[#120D0B]/95 px-7 py-4"
+                className="rounded-2xl border bg-[#120D0B]/95 px-7 py-4 backdrop-blur-sm"
               >
+                <div className="mb-1 flex items-center justify-center gap-1.5">
+                  <svg viewBox="0 0 16 16" className="h-4 w-4">
+                    {renderAffinitySymbol(centerDamage.affinity, centerDamage.affinityColor)}
+                  </svg>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#B6A68E]">
+                    {AFFINITY_META[centerDamage.affinity].label}
+                  </span>
+                </div>
                 <p
                   className={`font-mono-num text-4xl font-black tracking-tight sm:text-5xl ${
-                    centerDamage.isCounter
+                    centerDamage.isBlocked
+                      ? 'text-[#8ACBFF]'
+                      : centerDamage.isCounter
                       ? 'text-[#FF6B52]'
                       : centerDamage.isDamage
                       ? 'text-[#FF9E5E]'
@@ -762,7 +1015,11 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             animate={{ opacity: 1, scale: 1, y: '-50%', x: '-50%' }}
             exit={{ opacity: 0, scale: 0.94, y: '-56%', x: '-50%' }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="pointer-events-none absolute left-1/2 top-1/2 z-35 rounded-xl border border-[#D4A853]/55 bg-[#14100E]/95 px-5 py-2 text-center shadow-2xl"
+            style={{
+              borderColor: `${phaseBanner.accent ?? '#D4A853'}88`,
+              boxShadow: `0 12px 32px rgba(0,0,0,0.72), 0 0 22px ${phaseBanner.accent ?? '#D4A853'}44`,
+            }}
+            className="pointer-events-none absolute left-1/2 top-[44%] z-35 rounded-xl border bg-[#14100E]/95 px-5 py-2 text-center backdrop-blur-sm"
           >
             <p className="font-display text-sm font-bold tracking-wide text-[#F2E8D5]">
               {phaseBanner.text}
@@ -832,22 +1089,23 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         ) : null}
       </AnimatePresence>
 
+      {/* BANNIÈRE PIÈGE DÉCLENCHÉ */}
       <AnimatePresence>
         {trapBanner ? (
           <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10 }}
-            className="pointer-events-none absolute left-1/2 top-[34%] z-40 w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#7CC0FF] bg-[#141C29]/95 px-4 py-2 text-center shadow-2xl"
+            className="pointer-events-none absolute left-1/2 top-[34%] z-40 w-[86%] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#7CC0FF] bg-[#121C2B]/96 px-4 py-2.5 text-center shadow-[0_0_30px_rgba(59,130,196,0.55)]"
           >
-            <p className="font-display text-xs font-bold text-[#F2E8D5]">{trapBanner}</p>
+            <p className="font-display text-xs font-bold text-[#E6F1FF]">{trapBanner}</p>
           </motion.div>
         ) : null}
       </AnimatePresence>
 
       {/* GUIDE INTERACTIF FLOTTANT (Mode Tutoriel Guidé) */}
       {guidedDirective && !activeBriefing && !duel.winner ? (
-        <div className="pointer-events-none absolute left-2 right-2 top-[48px] z-30 flex items-center justify-between gap-2 rounded-xl border border-[#FFD561]/55 bg-[#1D1510]/94 px-3 py-2 text-[11px] shadow-xl backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-2 right-2 top-[50px] z-30 flex items-center justify-between gap-2 rounded-xl border border-[#FFD561]/55 bg-[#1D1510]/94 px-3 py-2 text-[11px] shadow-xl backdrop-blur-sm">
           <div className="min-w-0 flex-1">
             <p className="font-semibold leading-snug text-[#F2E8D5]">
               {guidedDirective.shortPrompt}
@@ -873,7 +1131,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         </div>
       ) : null}
 
-      {/* Tutoriel flottant passif (si activé hors script guidé) */}
+      {/* Tutoriel flottant passif */}
       {activeTutorial && !duel.activeRandomEvent ? (
         <div className="absolute left-2 right-2 top-12 z-30 flex items-start justify-between gap-2 rounded-xl border border-[#D4A853]/50 bg-[#261C17]/95 px-3 py-2 text-[11px] shadow-xl backdrop-blur-sm">
           <div className="min-w-0">
@@ -899,24 +1157,31 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         </div>
       ) : null}
 
-      {/* 1. BARRE ADVERSAIRE avec jauge PV animée (40px) */}
+      {/* 1. BARRE ADVERSAIRE SCULPTÉE AVEC JAUGE PV DOUBLE COUCHE + DECK VISIBLES */}
       <div
         onClick={handleDirectAttack}
-        className={`relative flex h-10 shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border px-2.5 transition-colors ${
+        className={`relative z-10 flex h-[44px] shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border px-2.5 shadow-md transition-colors ${
           canDirectAttackNow
             ? guidedDirective?.target.kind === 'ATTACK_DIRECT' &&
               selectedAttackerSlot === guidedDirective.target.attackerSlot
               ? 'cursor-pointer border-[#FFD561] bg-[#462115] ring-2 ring-[#FFD561] shadow-[0_0_24px_rgba(255,213,97,0.65)] animate-pulse'
               : 'cursor-pointer border-[#C85A32] bg-[#381C14] ring-2 ring-[#C85A32]/75 animate-pulse'
-            : 'border-white/10 bg-[#14100E]/90'
+            : 'border-[#C85A32]/30 bg-gradient-to-r from-[#1D1210]/95 via-[#171110]/95 to-[#1E1311]/95'
         }`}
       >
-        {/* Jauge PV animée en bas de barre */}
-        <motion.div
-          className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#E85D2A]"
-          animate={{ width: `${aiHpRatio}%` }}
-          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        />
+        {/* Jauge PV double couche (traînée de dégâts + jauge active) */}
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-black/50">
+          <motion.div
+            className="absolute inset-y-0 left-0 bg-[#FFD561]/65"
+            animate={{ width: `${aiHpRatio}%` }}
+            transition={{ duration: 0.75, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+          />
+          <motion.div
+            className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#C85A32] to-[#FF8C5A]"
+            animate={{ width: `${aiHpRatio}%` }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          />
+        </div>
 
         {renderVfxFor('ai')}
         <div className="relative z-10 flex min-w-0 items-center gap-2">
@@ -925,17 +1190,21 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               src={duel.ai.avatarUrl}
               alt={duel.ai.name}
               referrerPolicy="no-referrer"
-              className="h-7 w-7 shrink-0 rounded-full border border-[#D4A853]/40 object-cover object-top"
+              className="h-8 w-8 shrink-0 rounded-full border border-[#E38562]/55 object-cover object-top shadow"
             />
           ) : null}
           <div className="min-w-0">
-            <p className="truncate font-display text-xs font-bold leading-tight text-[#F2E8D5]">
+            <p className="truncate font-display text-xs font-bold leading-tight text-[#F6EFE2]">
               {duel.ai.name}
             </p>
-            <div className="flex items-center gap-1.5 text-[9px] text-[#B6A68E]">
+            <div className="mt-0.5 flex items-center gap-1.5 text-[9.5px] text-[#B6A68E]">
               <span>Main {duel.ai.hand.length}</span>
               <span>·</span>
-              <span>Deck {duel.ai.deck.length}</span>
+              {/* Pile de Deck face cachée visible */}
+              <span className="inline-flex items-center gap-1 font-mono-num">
+                <span className="relative inline-flex h-3 w-2.5 items-center justify-center rounded-[2px] border border-[#D4A853]/65 bg-[#1D273B] shadow-[1px_-1px_0_#131926,2px_-2px_0_rgba(212,168,83,0.4)]" />
+                <span>{duel.ai.deck.length}</span>
+              </span>
               <span>·</span>
               <button
                 type="button"
@@ -943,25 +1212,28 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   e.stopPropagation();
                   setRealmModalSide('ai');
                 }}
-                className="underline decoration-[#D4A853]/40 hover:text-[#F2E8D5]"
+                className={`inline-flex items-center gap-0.5 font-semibold text-[#E1B8FF] underline decoration-[#C792EA]/40 transition-transform ${
+                  ancestorPulseSide === 'ai' ? 'scale-110 text-[#FFD561]' : ''
+                }`}
               >
-                Anc. {duel.ai.ancestorsWorld.length}
+                <Ghost className="h-2.5 w-2.5" />
+                <span>{duel.ai.ancestorsWorld.length}</span>
               </button>
             </div>
           </div>
         </div>
 
         {canDirectAttackNow ? (
-          <span className="relative z-10 shrink-0 rounded-lg bg-[#C85A32] px-2.5 py-1 text-[11px] font-bold text-[#F2E8D5]">
+          <span className="relative z-10 shrink-0 rounded-lg bg-[#C85A32] px-2.5 py-1 text-[11px] font-bold text-[#F2E8D5] shadow">
             Frapper directement !
           </span>
         ) : (
           <div className="relative z-10 flex items-center gap-2.5 font-mono-num text-xs font-bold">
-            <span className="inline-flex items-center gap-0.5 text-[#D4A853]">
+            <span className="inline-flex items-center gap-0.5 rounded-md bg-[#120D0B]/70 px-1.5 py-0.5 text-[#FFD561]">
               <Flame className="h-3 w-3 text-[#C85A32]" />
               {duel.ai.breath}
             </span>
-            <span className="inline-flex items-center gap-0.5 text-[#E38562]">
+            <span className="inline-flex items-center gap-0.5 text-[#FF9470]">
               <Heart className="h-3 w-3" />
               {duel.ai.hp}
             </span>
@@ -969,12 +1241,12 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         )}
       </div>
 
-      {/* 2. LIGNE ARRIÈRE IA : 2 Pièges · 2 Soutiens · 1 Artefact (26px) */}
-      <div className="relative z-10 grid h-[26px] shrink-0 grid-cols-5 gap-1">
+      {/* 2. LIGNE ARRIÈRE IA : 2 Pièges · 2 Soutiens · 1 Artefact (30px) */}
+      <div className="relative z-10 grid h-[30px] shrink-0 grid-cols-5 gap-1">
         {duel.ai.traps.map((trap, idx) => (
           <div
             key={`ai_t_${idx}`}
-            className="flex items-center justify-center rounded-md border border-dashed border-[#3B82C4]/25 bg-[#14100E]/55 p-0.5"
+            className="flex items-center justify-center rounded-lg border border-dashed border-[#4D78B8]/30 bg-[#121622]/65 p-0.5 shadow-inner"
           >
             {trap ? (
               <CardView
@@ -984,7 +1256,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 animClass={slotAnims[`ai_t_${idx}`] ?? ''}
               />
             ) : (
-              <Shield className="h-3 w-3 text-[#3B82C4]/30" />
+              <Shield className="h-3 w-3 text-[#4D78B8]/35" />
             )}
           </div>
         ))}
@@ -994,18 +1266,19 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             type="button"
             disabled={!sup}
             onClick={() => sup && setInspectedCardId(sup.cardId)}
-            className={`flex items-center justify-center rounded-md border px-1 ${
+            className={`relative flex items-center justify-center rounded-lg border px-1 shadow-inner ${
               sup
-                ? 'border-[#5FA85B]/45 bg-[#192619]'
-                : 'border-dashed border-[#5FA85B]/25 bg-[#14100E]/55'
+                ? 'border-[#5FA85B]/60 bg-gradient-to-b from-[#1E311E] to-[#152215]'
+                : 'border-dashed border-[#5FA85B]/30 bg-[#111912]/60'
             }`}
           >
+            {renderVfxFor('ai', idx)}
             {sup ? (
-              <span className="truncate text-[8px] font-semibold text-[#8CD988]">
+              <span className="truncate text-[8px] font-semibold text-[#9DE699]">
                 {CARD_MAP[sup.cardId]?.name}
               </span>
             ) : (
-              <Sparkles className="h-3 w-3 text-[#5FA85B]/30" />
+              <Sparkles className="h-3 w-3 text-[#5FA85B]/35" />
             )}
           </button>
         ))}
@@ -1013,23 +1286,23 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           type="button"
           disabled={!duel.ai.artifact}
           onClick={() => duel.ai.artifact && setInspectedCardId(duel.ai.artifact.cardId)}
-          className={`flex items-center justify-center rounded-md border px-1 ${
+          className={`flex items-center justify-center rounded-lg border px-1 shadow-inner ${
             duel.ai.artifact
-              ? 'border-[#D4A853]/55 bg-[#292015]'
-              : 'border-dashed border-[#D4A853]/25 bg-[#14100E]/55'
+              ? 'border-[#D4A853]/70 bg-gradient-to-b from-[#332615] to-[#21180E]'
+              : 'border-dashed border-[#D4A853]/30 bg-[#17120D]/60'
           }`}
         >
           {duel.ai.artifact ? (
-            <span className="truncate text-[8px] font-semibold text-[#D4A853]">
+            <span className="truncate text-[8px] font-semibold text-[#FFD561]">
               {CARD_MAP[duel.ai.artifact.cardId]?.name} ({duel.ai.artifact.turnsRemaining})
             </span>
           ) : (
-            <Gem className="h-3 w-3 text-[#D4A853]/30" />
+            <Gem className="h-3 w-3 text-[#D4A853]/35" />
           )}
         </button>
       </div>
 
-      {/* 3. COMBATTANTS IA (3 emplacements) */}
+      {/* 3. COMBATTANTS IA (3 emplacements sculptés) */}
       <div className="relative z-10 grid flex-1 min-h-0 grid-cols-3 gap-1.5">
         {duel.ai.fighters.map((fighter, idx) => {
           const canTargetAttack =
@@ -1048,8 +1321,21 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           return (
             <div
               key={`ai_f_${idx}`}
-              className="relative flex h-full min-h-0 items-center justify-center rounded-xl border border-dashed border-[#D4A853]/18 bg-[#14100E]/50 p-1"
+              className={`relative flex h-full min-h-0 items-center justify-center rounded-xl p-1 transition-colors ${
+                fighter
+                  ? 'border border-[#C85A32]/30 bg-[#1B1210]/70 shadow-[inset_0_0_18px_rgba(0,0,0,0.65)]'
+                  : 'border border-dashed border-[#C85A32]/25 bg-[#150F0D]/55 shadow-[inset_0_2px_12px_rgba(0,0,0,0.7)]'
+              }`}
             >
+              {/* Gravure géométrique d'emplacement vide */}
+              {!fighter ? (
+                <div className="pointer-events-none flex flex-col items-center justify-center opacity-25">
+                  <div className="flex h-8 w-8 rotate-45 items-center justify-center rounded-md border border-[#E38562]/50">
+                    <Swords className="-rotate-45 h-3.5 w-3.5 text-[#E38562]" />
+                  </div>
+                </div>
+              ) : null}
+
               {renderVfxFor('ai', idx)}
               {fighter && eff ? (
                 <CardView
@@ -1066,39 +1352,51 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   animClass={slotAnims[`ai_f_${idx}`] ?? ''}
                   onClick={() => handleClickAiFighterSlot(idx)}
                 />
-              ) : (
-                <Swords className="h-4 w-4 text-[#B6A68E]/15" />
-              )}
+              ) : null}
             </div>
           );
         })}
       </div>
 
-      {/* 4. BANDE CENTRALE : ÉVÉNEMENT ACTIF + PHASE + CTA (40px) */}
-      <div className="relative z-10 flex h-10 shrink-0 items-center justify-between gap-1.5 rounded-xl border border-[#D4A853]/25 bg-[#221915]/95 px-2 shadow-inner">
+      {/* 4. BANDE CENTRALE FOCALE : ÉVÉNEMENT ACTIF + PHASE + CHRONIQUE + CTA (44px) */}
+      <div
+        style={{
+          borderColor: activeEventDef ? `${eventColor}66` : 'rgba(212,168,83,0.32)',
+          boxShadow: activeEventDef
+            ? `0 4px 18px rgba(0,0,0,0.55), 0 0 18px ${eventGlow}`
+            : '0 4px 16px rgba(0,0,0,0.5)',
+        }}
+        className="relative z-10 flex h-[44px] shrink-0 items-center justify-between gap-1.5 rounded-xl border bg-gradient-to-r from-[#1D1512]/95 via-[#261B16]/95 to-[#1D1512]/95 px-2"
+      >
         {renderVfxFor('center')}
 
         <button
           type="button"
           disabled={!activeEventDef}
           onClick={() => activeEventDef && setInspectedCardId(activeEventDef.id)}
-          className={`flex h-7 max-w-[115px] shrink-0 items-center gap-1 rounded-lg border px-1.5 text-[9px] font-semibold transition-colors ${
+          className={`flex h-8 max-w-[116px] shrink-0 items-center gap-1 rounded-lg border px-2 text-[9.5px] font-semibold transition-colors ${
             activeEventDef
               ? `${AFFINITY_META[activeEventDef.affinity].borderClass} bg-[#14100E] ${
                   AFFINITY_META[activeEventDef.affinity].textClass
-                }`
-              : 'border-white/10 bg-[#14100E]/60 text-[#B6A68E]/55'
+                } shadow-sm`
+              : 'border-white/10 bg-[#14100E]/65 text-[#B6A68E]/60'
           }`}
         >
-          <Wind className="h-3 w-3 shrink-0" />
+          {activeEventDef ? (
+            <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0">
+              {renderAffinitySymbol(activeEventDef.affinity, eventColor)}
+            </svg>
+          ) : (
+            <Wind className="h-3 w-3 shrink-0" />
+          )}
           <span className="truncate">
             {activeEventDef ? activeEventDef.name : 'Terrain calme'}
           </span>
         </button>
 
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-[10px] font-semibold text-[#F2E8D5]">
-            <span className="font-mono-num text-[#D4A853]">T{duel.turn}</span>
+          <p className="truncate text-[10.5px] font-bold text-[#F6EFE2]">
+            <span className="font-mono-num text-[#FFD561]">T{duel.turn}</span>
             {' · '}
             {duel.activeSide === 'player'
               ? duel.phase === 'ACTION'
@@ -1111,7 +1409,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               ? ` · ConvIA:${duel.ai.convergenceCountdown}`
               : ''}
           </p>
-          <p className="truncate text-[9px] text-[#B6A68E]">{duel.log[0]?.text ?? ''}</p>
+          <p className="truncate text-[9px] text-[#CBBBA3]">{duel.log[0]?.text ?? ''}</p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -1119,7 +1417,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             type="button"
             onClick={() => setShowLogSheet(true)}
             aria-label="Journal de duel"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#14100E] text-[#B6A68E] active:scale-95"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#14100E] text-[#D4A853] active:scale-95"
           >
             <ScrollText className="h-3.5 w-3.5" />
           </button>
@@ -1129,7 +1427,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             whileTap={{ scale: 0.94 }}
             disabled={!isPlayerTurn || Boolean(guidedDirective && guidedDirective.target.kind !== 'ADVANCE_PHASE')}
             onClick={handleAdvancePhase}
-            className={`h-8 whitespace-nowrap rounded-lg bg-[#C85A32] px-2.5 text-[11px] font-semibold text-[#F2E8D5] disabled:opacity-35 ${
+            className={`h-8 whitespace-nowrap rounded-lg bg-gradient-to-r from-[#C85A32] to-[#B04924] px-2.5 text-[11px] font-bold text-[#F2E8D5] shadow disabled:opacity-35 ${
               guidedDirective?.target.kind === 'ADVANCE_PHASE'
                 ? 'ring-2 ring-[#FFD561] shadow-[0_0_16px_rgba(255,213,97,0.6)] animate-pulse'
                 : ''
@@ -1140,7 +1438,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         </div>
       </div>
 
-      {/* 5. COMBATTANTS JOUEUR (3 emplacements) */}
+      {/* 5. COMBATTANTS JOUEUR (3 emplacements sculptés) */}
       <div className="relative z-10 grid flex-1 min-h-0 grid-cols-3 gap-1.5">
         {duel.player.fighters.map((fighter, idx) => {
           const eff = fighter ? getEffectiveStats(duel, 'player', idx) : null;
@@ -1181,8 +1479,20 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           return (
             <div
               key={`pl_f_${idx}`}
-              className="relative flex h-full min-h-0 items-center justify-center rounded-xl border border-dashed border-[#D4A853]/22 bg-[#14100E]/50 p-1"
+              className={`relative flex h-full min-h-0 items-center justify-center rounded-xl p-1 transition-colors ${
+                fighter
+                  ? 'border border-[#D4A853]/35 bg-[#1C1611]/75 shadow-[inset_0_0_18px_rgba(0,0,0,0.6)]'
+                  : 'border border-dashed border-[#D4A853]/28 bg-[#16110D]/60 shadow-[inset_0_2px_12px_rgba(0,0,0,0.7)]'
+              }`}
             >
+              {!fighter ? (
+                <div className="pointer-events-none flex flex-col items-center justify-center opacity-25">
+                  <div className="flex h-8 w-8 rotate-45 items-center justify-center rounded-md border border-[#D4A853]/55">
+                    <Swords className="-rotate-45 h-3.5 w-3.5 text-[#D4A853]" />
+                  </div>
+                </div>
+              ) : null}
+
               {renderVfxFor('player', idx)}
               {fighter && eff ? (
                 <CardView
@@ -1206,34 +1516,32 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   animClass={slotAnims[`player_f_${idx}`] ?? ''}
                   onClick={() => handleClickPlayerFighterSlot(idx)}
                 />
-              ) : (
-                <Swords className="h-4 w-4 text-[#B6A68E]/15" />
-              )}
+              ) : null}
             </div>
           );
         })}
       </div>
 
-      {/* 6. LIGNE ARRIÈRE JOUEUR : 2 Pièges · 2 Soutiens · 1 Artefact (26px) */}
-      <div className="relative z-10 grid h-[26px] shrink-0 grid-cols-5 gap-1">
+      {/* 6. LIGNE ARRIÈRE JOUEUR : 2 Pièges · 2 Soutiens · 1 Artefact (30px) */}
+      <div className="relative z-10 grid h-[30px] shrink-0 grid-cols-5 gap-1">
         {duel.player.traps.map((trap, idx) => (
           <button
             key={`pl_t_${idx}`}
             type="button"
             disabled={!trap || Boolean(guidedDirective)}
             onClick={() => trap && setInspectedCardId(trap.cardId)}
-            className={`flex items-center justify-center rounded-md border px-1 ${
+            className={`flex items-center justify-center rounded-lg border px-1 shadow-inner transition-colors ${
               trap
-                ? `border-[#3B82C4]/60 bg-[#1B2433] ${slotAnims[`player_t_${idx}`] ?? ''}`
-                : 'border-dashed border-[#3B82C4]/25 bg-[#14100E]/55'
+                ? `border-[#4D78B8]/70 bg-gradient-to-b from-[#1D283B] to-[#141C2B] ${slotAnims[`player_t_${idx}`] ?? ''}`
+                : 'border-dashed border-[#4D78B8]/30 bg-[#121622]/60'
             } ${guidedDirective && trap ? 'opacity-45' : ''}`}
           >
             {trap ? (
-              <span className="truncate text-[8px] font-semibold text-[#B9CCE8]">
+              <span className="truncate text-[8px] font-semibold text-[#CFE0FA]">
                 {CARD_MAP[trap.cardId]?.name}
               </span>
             ) : (
-              <Shield className="h-3 w-3 text-[#3B82C4]/30" />
+              <Shield className="h-3 w-3 text-[#4D78B8]/35" />
             )}
           </button>
         ))}
@@ -1257,22 +1565,26 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 setSelectedBoardSupportSlot(idx);
                 setInspectedCardId(sup.cardId);
               }}
-              className={`flex items-center justify-center rounded-md border px-1 ${
+              className={`relative flex items-center justify-center rounded-lg border px-1 shadow-inner transition-all ${
                 isGuidedSupTarget
                   ? 'border-[#FFD561] bg-[#243D26] ring-2 ring-[#FFD561] shadow-[0_0_16px_rgba(255,213,97,0.6)] animate-pulse'
                   : sup
                   ? sup.activatedThisTurn
-                    ? 'border-[#5FA85B]/30 bg-[#182218]'
-                    : 'border-[#5FA85B]/80 bg-[#1D2D1E]'
-                  : 'border-dashed border-[#5FA85B]/25 bg-[#14100E]/55'
+                    ? 'border-[#5FA85B]/35 bg-[#172117]'
+                    : 'border-[#5FA85B]/85 bg-gradient-to-b from-[#1E341F] to-[#152416]'
+                  : 'border-dashed border-[#5FA85B]/30 bg-[#111912]/60'
               } ${isSupBlocked && sup ? 'opacity-40' : ''}`}
             >
+              {renderVfxFor('player', idx)}
               {sup ? (
-                <span className="truncate text-[8px] font-semibold text-[#8CD988]">
-                  {CARD_MAP[sup.cardId]?.name}
+                <span className="flex items-center gap-0.5 truncate text-[8px] font-semibold text-[#9DE699]">
+                  {!sup.activatedThisTurn && isPlayerTurn && duel.phase === 'ACTION' ? (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#AEE888]" />
+                  ) : null}
+                  <span className="truncate">{CARD_MAP[sup.cardId]?.name}</span>
                 </span>
               ) : (
-                <Sparkles className="h-3 w-3 text-[#5FA85B]/30" />
+                <Sparkles className="h-3 w-3 text-[#5FA85B]/35" />
               )}
             </button>
           );
@@ -1282,42 +1594,64 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           type="button"
           disabled={!duel.player.artifact}
           onClick={() => duel.player.artifact && setInspectedCardId(duel.player.artifact.cardId)}
-          className={`flex items-center justify-center rounded-md border px-1 ${
+          className={`flex items-center justify-center rounded-lg border px-1 shadow-inner ${
             duel.player.artifact
-              ? 'border-[#D4A853]/70 bg-[#292015]'
-              : 'border-dashed border-[#D4A853]/25 bg-[#14100E]/55'
+              ? 'border-[#D4A853]/80 bg-gradient-to-b from-[#362816] to-[#23190E]'
+              : 'border-dashed border-[#D4A853]/30 bg-[#17120D]/60'
           }`}
         >
           {duel.player.artifact ? (
-            <span className="truncate text-[8px] font-semibold text-[#D4A853]">
+            <span className="truncate text-[8px] font-semibold text-[#FFD561]">
               {CARD_MAP[duel.player.artifact.cardId]?.name} ({duel.player.artifact.turnsRemaining})
             </span>
           ) : (
-            <Gem className="h-3 w-3 text-[#D4A853]/30" />
+            <Gem className="h-3 w-3 text-[#D4A853]/35" />
           )}
         </button>
       </div>
 
-      {/* 7. BARRE JOUEUR avec jauge PV animée (34px) */}
-      <div className="relative z-10 flex h-[34px] shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#D4A853]/25 bg-[#14100E]/90 px-2.5">
-        <motion.div
-          className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#9AB87A]"
-          animate={{ width: `${playerHpRatio}%` }}
-          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        />
+      {/* 7. BARRE JOUEUR AVEC JAUGE PV DOUBLE COUCHE + PILE DE DECK VISIBLE (38px) */}
+      <div className="relative z-10 flex h-[38px] shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#D4A853]/35 bg-gradient-to-r from-[#1A140F]/95 via-[#15110E]/95 to-[#1A1410]/95 px-2.5 shadow-md">
+        {/* Jauge PV double couche */}
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-black/50">
+          <motion.div
+            className="absolute inset-y-0 left-0 bg-[#FFD561]/70"
+            animate={{ width: `${playerHpRatio}%` }}
+            transition={{ duration: 0.75, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+          />
+          <motion.div
+            className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#5FA85B] to-[#9AB87A]"
+            animate={{ width: `${playerHpRatio}%` }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          />
+        </div>
 
         {renderVfxFor('player')}
-        <div className="relative z-10 flex min-w-0 items-center gap-1.5 text-[10px] text-[#B6A68E]">
-          <span className="font-mono-num">Deck {duel.player.deck.length}</span>
+        <div className="relative z-10 flex min-w-0 items-center gap-2 text-[10px] text-[#B6A68E]">
+          {/* Pile de Deck face cachée stylisée */}
+          <div className="inline-flex items-center gap-1.5 font-mono-num text-[#F2E8D5]">
+            <span
+              aria-hidden="true"
+              className="relative inline-flex h-4 w-3 items-center justify-center rounded-[2px] border border-[#D4A853]/75 bg-gradient-to-b from-[#232F46] to-[#141B2B] shadow-[1px_-1px_0_#131926,2px_-2px_0_rgba(212,168,83,0.45)]"
+            >
+              <span className="h-1.5 w-1.5 rotate-45 border border-[#FFD561]/70" />
+            </span>
+            <span className="font-semibold">Deck {duel.player.deck.length}</span>
+          </div>
+
           <span>·</span>
+
           <button
             type="button"
             onClick={() => setRealmModalSide('player')}
-            className="inline-flex items-center gap-0.5 font-semibold text-[#E1B8FF] underline decoration-[#C792EA]/40"
+            className={`inline-flex items-center gap-1 font-semibold text-[#E1B8FF] underline decoration-[#C792EA]/40 transition-transform ${
+              ancestorPulseSide === 'player' ? 'scale-110 text-[#FFD561]' : ''
+            }`}
           >
             <Ghost className="h-3 w-3" />
             <span>Ancêtres {duel.player.ancestorsWorld.length}</span>
           </button>
+
           {duel.player.exileZone.length > 0 ? (
             <>
               <span>·</span>
@@ -1329,23 +1663,23 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
         <div className="relative z-10 flex shrink-0 items-center gap-2.5 font-mono-num text-xs font-bold">
           <motion.span
             key={duel.player.breath}
-            initial={{ scale: 1.2 }}
+            initial={{ scale: 1.25 }}
             animate={{ scale: 1 }}
             transition={{ duration: 0.2 }}
-            className="inline-flex items-center gap-0.5 text-[#D4A853]"
+            className="inline-flex items-center gap-0.5 rounded-md border border-[#D4A853]/35 bg-[#120D0B]/80 px-1.5 py-0.5 text-[#FFD561]"
           >
-            <Flame className="h-3.5 w-3.5 text-[#C85A32]" />
+            <Flame className="h-3.5 w-3.5 text-[#E85D2A]" />
             {duel.player.breath}
           </motion.span>
-          <span className="inline-flex items-center gap-0.5 text-[#9AB87A]">
+          <span className="inline-flex items-center gap-0.5 text-[#AEE888]">
             <Heart className="h-3.5 w-3.5" />
             {duel.player.hp}
           </span>
         </div>
       </div>
 
-      {/* 8. MAIN DU JOUEUR ANIMÉE (98px) */}
-      <div className="relative z-10 flex h-[98px] shrink-0 items-center gap-1.5 overflow-x-auto yori-scroll">
+      {/* 8. MAIN DU JOUEUR ANIMÉE & MISE EN VALEUR (104px) */}
+      <div className="relative z-10 flex h-[104px] shrink-0 items-center gap-1.5 overflow-x-auto yori-scroll pt-1">
         <AnimatePresence initial={false}>
           {duel.player.hand.map((inst, idx) => {
             const def = CARD_MAP[inst.cardId];
@@ -1375,10 +1709,10 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               <motion.div
                 key={inst.uid}
                 layout
-                initial={{ opacity: 0, y: 16, scale: 0.88 }}
+                initial={{ opacity: 0, y: 18, scale: 0.86 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -18, scale: 0.85 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, y: -20, scale: 0.84 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                 className="shrink-0"
               >
                 <CardView
@@ -1411,7 +1745,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="absolute bottom-[106px] left-2 right-2 z-30 flex items-center justify-between gap-2 rounded-xl border border-[#C85A32] bg-[#2D1812]/95 px-3 py-2 text-[11px] shadow-xl"
+            className="absolute bottom-[112px] left-2 right-2 z-30 flex items-center justify-between gap-2 rounded-xl border border-[#C85A32] bg-[#2D1812]/95 px-3 py-2 text-[11px] shadow-xl backdrop-blur-sm"
           >
             <span className="font-medium text-[#F2E8D5]">
               {pendingAction.type === 'SACRIFICE_FIGHTERS'
@@ -1449,11 +1783,11 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 70, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-t-3xl border-t border-[#D4A853]/40 bg-[#1F1814] p-4 shadow-2xl"
+              className="rounded-t-3xl border-t border-[#D4A853]/45 bg-[#1D1612] p-4 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start gap-3">
-                <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10">
+                <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl border border-[#D4A853]/30">
                   <CardArt card={sheetCard} className="h-full w-full" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1724,17 +2058,25 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               !selectedAllySupport.activatedThisTurn ? (
                 <button
                   type="button"
+                  disabled={
+                    (selectedAllySupport.cardId === 'esp_mvet_sagesse' ||
+                      selectedAllySupport.cardId === 'esp_souffle_korup') &&
+                    duel.player.breath < 1
+                  }
                   onClick={() => {
                     applyOutcome(activateSupport(duel, 'player', selectedBoardSupportSlot));
                     clearSelections();
                   }}
-                  className={`mt-3 h-11 w-full rounded-xl bg-[#3D6E3B] text-xs font-semibold text-[#F2E8D5] ${
+                  className={`mt-3 h-11 w-full rounded-xl bg-[#3D6E3B] text-xs font-semibold text-[#F2E8D5] disabled:opacity-35 ${
                     guidedDirective?.target.kind === 'BOARD_SUPPORT'
                       ? 'ring-2 ring-[#FFD561] shadow-[0_0_16px_rgba(255,213,97,0.55)] animate-pulse'
                       : ''
                   }`}
                 >
-                  Activer ce Soutien (1/tour)
+                  {selectedAllySupport.cardId === 'esp_mvet_sagesse' ||
+                  selectedAllySupport.cardId === 'esp_souffle_korup'
+                    ? 'Activer ce Soutien (1 Souffle · 1/tour)'
+                    : 'Activer ce Soutien (1/tour)'}
                 </button>
               ) : null}
             </motion.div>
@@ -1896,7 +2238,6 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             exit={{ opacity: 0 }}
             className="absolute inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#100C0A]/96 px-5 py-6 backdrop-blur-md"
           >
-            {/* Halo d'ambiance selon l'issue */}
             <div
               className="pointer-events-none absolute inset-0"
               style={{
@@ -1910,7 +2251,6 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               aria-hidden="true"
             />
 
-            {/* En-tête & Emblème d'issue */}
             <motion.div
               initial={{ y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -1957,14 +2297,12 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               </p>
             </motion.div>
 
-            {/* Bilan & Statistiques réelles du duel */}
             <motion.div
               initial={{ y: 16, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.1, duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className="relative z-10 space-y-3"
             >
-              {/* Adversaire affronté */}
               <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#1A1411]/90 p-3">
                 {duel.ai.avatarUrl ? (
                   <img
@@ -1989,7 +2327,6 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 </span>
               </div>
 
-              {/* Métriques principales */}
               <div className="rounded-2xl border border-[#D4A853]/25 bg-[#171210]/95 p-3.5">
                 <div className="grid grid-cols-3 divide-x divide-white/10 text-center font-mono-num">
                   <div className="px-1">
@@ -2042,7 +2379,6 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
               </p>
             </motion.div>
 
-            {/* Actions finales */}
             <motion.div
               initial={{ y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -2109,6 +2445,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
           </motion.div>
         ) : null}
       </AnimatePresence>
+
       {/* INSTRUCTIONS PLEIN ÉCRAN DU TUTORIEL GUIDÉ */}
       <AnimatePresence>
         {activeBriefing ? (

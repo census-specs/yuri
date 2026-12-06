@@ -1,4 +1,4 @@
-import { getAffinityAdvantageBonus } from '../data/affinities';
+import { ElementalRelation, applyElementalAttackModifier } from '../data/affinities';
 import { CARD_MAP } from '../data/cards';
 import {
   TUTORIAL_AI_DRAW_IDS,
@@ -14,6 +14,7 @@ import {
   DuelLogEntry,
   DuelState,
   DuelistState,
+  ImpactTier,
   Posture,
   RandomDuelEvent,
   ShakeIntensity,
@@ -28,10 +29,23 @@ export interface AttackVisualInfo {
   attackerAffinity: Affinity;
   targetSlot: number | null;
   targetCardId?: string;
+  targetAffinity?: Affinity;
+  baseAtk: number;
+  effectiveAtk: number;
+  elementalRelation: ElementalRelation;
+  elementalPercentDelta: number;
+  impactTier: ImpactTier;
   damagedSide: 'player' | 'ai' | 'none';
   damageAmount: number;
   outcomeText: string;
   subLabel: string;
+  targetWasDefense?: boolean;
+  blockedByDefense?: boolean;
+  targetSurvived?: boolean;
+  attackerDestroyed?: boolean;
+  bigHpDrop?: boolean;
+  trapTriggeredName?: string;
+  destroyedSlots?: { side: 'player' | 'ai'; slot: number; affinity: Affinity }[];
 }
 
 export interface EngineActionOutcome {
@@ -248,11 +262,24 @@ export function getEffectiveStats(
     if (ally.cardId === 'anc_mbombog' && ally.posture === 'DEFENSE') {
       def += 250;
     }
+    if (ally.cardId === 'gue_colosse_bamileke' && ally.posture === 'DEFENSE') {
+      def += 250;
+    }
   });
 
   // Passifs individuels
   if (fighter.cardId === 'gue_sentinelle_ndop' && fighter.posture === 'DEFENSE') {
     def += 350;
+  }
+  if (fighter.cardId === 'gue_soigneur_tiko') {
+    const hasWaterOrVegAlly = duelist.fighters.some(
+      (ally, idx) =>
+        ally !== null && idx !== slotIndex && (ally.affinity === 'EAU' || ally.affinity === 'VEGETATION')
+    );
+    if (hasWaterOrVegAlly) {
+      atk += 300;
+      def += 250;
+    }
   }
   if (fighter.cardId === 'gue_initie_kungang') {
     atk += Math.min(450, duelist.ancestorsWorld.length * 150);
@@ -284,6 +311,9 @@ export function getEffectiveStats(
     ) {
       atk += 300;
       def += 300;
+    } else if (artId === 'art_amulette_bamoun') {
+      atk += 250;
+      def += 250;
     }
   }
 
@@ -311,6 +341,13 @@ export function getEffectiveStats(
       if (fighter.affinity === 'VEGETATION' || fighter.affinity === 'TERRE') {
         def += 350;
       }
+    } else if (
+      evtId === 'evt_nuit_ancetres' &&
+      card &&
+      (card.family === 'DIVINITE' || card.family === 'ANCETRE')
+    ) {
+      atk += 350;
+      def += 350;
     }
   }
 
@@ -467,20 +504,33 @@ function checkWinner(state: DuelState): DuelState {
   return state;
 }
 
-function sendFighterToAncestors(duelist: DuelistState, slotIndex: number): DuelistState {
+function sendFighterToAncestors(
+  duelist: DuelistState,
+  slotIndex: number,
+  wasSacrificed = false
+): { duelist: DuelistState; amuletBurnDamage: number } {
   const fighter = duelist.fighters[slotIndex];
-  if (!fighter) return duelist;
+  if (!fighter) return { duelist, amuletBurnDamage: 0 };
   const nextFighters = [...duelist.fighters];
   nextFighters[slotIndex] = null;
-  let extraNextTurnBreath = 0;
-  if (fighter.cardId === 'gue_porteur_mvet') {
-    extraNextTurnBreath = 1;
+  let extraBreath = fighter.cardId === 'gue_porteur_mvet' ? 1 : 0;
+  let extraHp = wasSacrificed && fighter.cardId === 'gue_soigneur_tiko' ? 550 : 0;
+  let amuletBurnDamage = 0;
+
+  if (duelist.artifact?.cardId === 'art_amulette_bamoun') {
+    extraBreath += 1;
+    amuletBurnDamage = 250;
   }
+
   return {
-    ...duelist,
-    fighters: nextFighters,
-    breath: duelist.breath + extraNextTurnBreath,
-    ancestorsWorld: [...duelist.ancestorsWorld, { uid: fighter.uid, cardId: fighter.cardId }],
+    duelist: {
+      ...duelist,
+      fighters: nextFighters,
+      breath: duelist.breath + extraBreath,
+      hp: Math.min(duelist.maxHp, duelist.hp + extraHp),
+      ancestorsWorld: [...duelist.ancestorsWorld, { uid: fighter.uid, cardId: fighter.cardId }],
+    },
+    amuletBurnDamage,
   };
 }
 
@@ -656,7 +706,14 @@ export function evolveFighter(
       (f) => f !== null && f.posture === 'DEFENSE' && f.currentDef < 1400
     );
     if (weakDefIdx >= 0) {
-      nextEnemy = sendFighterToAncestors(nextEnemy, weakDefIdx);
+      const fallen = sendFighterToAncestors(nextEnemy, weakDefIdx, false);
+      nextEnemy = fallen.duelist;
+      if (fallen.amuletBurnDamage > 0) {
+        nextDuelist = {
+          ...nextDuelist,
+          hp: Math.max(0, nextDuelist.hp - fallen.amuletBurnDamage),
+        };
+      }
       if (side === 'player') evoFightersDefeated += 1;
     } else if (nextFighters[slotIndex]) {
       nextFighters[slotIndex] = {
@@ -717,11 +774,6 @@ function triggerEnemyTrapIfReady(
 
   const nextTraps = [...defender.traps];
   nextTraps[trapIdx] = null;
-  defender = {
-    ...defender,
-    traps: nextTraps,
-    ancestorsWorld: [...defender.ancestorsWorld, { uid: trap.uid, cardId: trap.cardId }],
-  };
 
   let dmgToAi = 0;
   if (trapDef.id === 'pie_ronce_foret' && summonedSlot !== undefined && actor.fighters[summonedSlot]) {
@@ -749,7 +801,37 @@ function triggerEnemyTrapIfReady(
       actor = { ...actor, hp: Math.max(0, actor.hp - 450) };
     }
     if (actingSide === 'ai') dmgToAi += 450;
+  } else if (trapDef.id === 'pie_serment_ancetres') {
+    let recalledAncestors = defender.ancestorsWorld;
+    let nextHand = defender.hand;
+    let nextUsed = defender.usedAncestorUids;
+    let extraHeal = 0;
+    if (recalledAncestors.length > 0) {
+      const revived = recalledAncestors[recalledAncestors.length - 1];
+      recalledAncestors = recalledAncestors.slice(0, -1);
+      nextUsed = nextUsed.filter((u) => u !== revived.uid);
+      nextHand = [...nextHand, revived];
+    } else {
+      extraHeal = 350;
+    }
+    defender = {
+      ...defender,
+      breath: defender.breath + 1,
+      hp: Math.min(defender.maxHp, defender.hp + extraHeal),
+      hand: nextHand,
+      usedAncestorUids: nextUsed,
+      ancestorsWorld: recalledAncestors,
+      fighters: defender.fighters.map((f) =>
+        f ? { ...f, currentDef: f.currentDef + 250 } : null
+      ),
+    };
   }
+
+  defender = {
+    ...defender,
+    traps: nextTraps,
+    ancestorsWorld: [...defender.ancestorsWorld, { uid: trap.uid, cardId: trap.cardId }],
+  };
 
   let nextState: DuelState = {
     ...state,
@@ -818,16 +900,33 @@ export function playCardFromHand(params: {
   let sound: EngineActionOutcome['sound'] = 'card';
 
   // Appliquer les sacrifices + leurs conséquences
+  let sacrificeAmuletDmg = 0;
   if (uniqueSacrifices.length > 0) {
     uniqueSacrifices.forEach((sIdx) => {
-      nextDuelist = sendFighterToAncestors(nextDuelist, sIdx);
+      const sacRes = sendFighterToAncestors(nextDuelist, sIdx, true);
+      nextDuelist = sacRes.duelist;
+      sacrificeAmuletDmg += sacRes.amuletBurnDamage;
     });
     const baseHpPenalty = card.sacrificeConsequence?.hpCost ?? 250 * uniqueSacrifices.length;
+    const forgeDiscount = nextDuelist.supports.some((s) => s?.cardId === 'esp_forge_mandara')
+      ? 150
+      : 0;
+    const afterForgePenalty = Math.max(0, baseHpPenalty - forgeDiscount);
     const finalHpPenalty =
       nextDuelist.artifact?.cardId === 'art_masque_ether'
-        ? Math.round(baseHpPenalty / 2)
-        : baseHpPenalty;
+        ? Math.round(afterForgePenalty / 2)
+        : afterForgePenalty;
     nextDuelist.hp = Math.max(0, nextDuelist.hp - finalHpPenalty);
+    if (sacrificeAmuletDmg > 0) {
+      nextEnemy.hp = Math.max(0, nextEnemy.hp - sacrificeAmuletDmg);
+      vfx.push({
+        id: nextUid('vfx'),
+        kind: 'DAMAGE',
+        targetSide: enemySide,
+        affinity: 'FOUDRE',
+        label: `-${sacrificeAmuletDmg} PV`,
+      });
+    }
     if (card.sacrificeConsequence?.opponentBreathGain) {
       nextEnemy.breath += card.sacrificeConsequence.opponentBreathGain;
     }
@@ -886,7 +985,11 @@ export function playCardFromHand(params: {
         }
       });
       if (bestIdx >= 0) {
-        nextEnemy = sendFighterToAncestors(nextEnemy, bestIdx);
+        const nyRes = sendFighterToAncestors(nextEnemy, bestIdx, false);
+        nextEnemy = nyRes.duelist;
+        if (nyRes.amuletBurnDamage > 0) {
+          nextDuelist.hp = Math.max(0, nextDuelist.hp - nyRes.amuletBurnDamage);
+        }
         if (side === 'player') summonKills += 1;
       }
       shake = 'heavy';
@@ -1020,6 +1123,51 @@ export function playCardFromHand(params: {
         };
         nextEnemy = { ...nextEnemy, fighters: copy };
       }
+    } else if (card.id === 'gue_colosse_bamileke') {
+      let bestIdx = -1;
+      let bestScore = -1;
+      nextEnemy.fighters.forEach((f, i) => {
+        if (!f) return;
+        const score = f.currentAtk + (f.posture === 'ATTAQUE' ? 1000 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      });
+      if (bestIdx >= 0 && nextEnemy.fighters[bestIdx]) {
+        const targetF = nextEnemy.fighters[bestIdx]!;
+        const copy = [...nextEnemy.fighters];
+        copy[bestIdx] =
+          targetF.posture === 'ATTAQUE'
+            ? { ...targetF, posture: 'DEFENSE' }
+            : { ...targetF, currentAtk: Math.max(0, targetF.currentAtk - 200) };
+        nextEnemy = { ...nextEnemy, fighters: copy };
+        vfx.push({
+          id: nextUid('vfx'),
+          kind: 'SHIELD_BLOCK',
+          targetSide: enemySide,
+          slotIndex: bestIdx,
+          affinity: 'TERRE',
+          label: 'Posture figée',
+        });
+      }
+    } else if (card.id === 'anc_tisseur_kuba' && nextDuelist.ancestorsWorld.length > 0) {
+      const revived = nextDuelist.ancestorsWorld[nextDuelist.ancestorsWorld.length - 1];
+      nextDuelist = {
+        ...nextDuelist,
+        hp: Math.max(0, nextDuelist.hp - 300),
+        ancestorsWorld: nextDuelist.ancestorsWorld.slice(0, -1),
+        usedAncestorUids: nextDuelist.usedAncestorUids.filter((u) => u !== revived.uid),
+        hand: [...nextDuelist.hand, revived],
+      };
+      vfx.push({
+        id: nextUid('vfx'),
+        kind: 'ANCESTOR',
+        targetSide: side,
+        slotIndex: chosenSlot,
+        affinity: 'ETHER',
+        label: 'Rappel · -300 PV',
+      });
     }
 
     let builtState: DuelState = {
@@ -1030,7 +1178,10 @@ export function playCardFromHand(params: {
         ...state.stats,
         cardsPlayed: state.stats.cardsPlayed + (side === 'player' ? 1 : 0),
         fightersDefeated: state.stats.fightersDefeated + summonKills,
-        totalDamageDealt: state.stats.totalDamageDealt + summonBurnToAi,
+        totalDamageDealt:
+          state.stats.totalDamageDealt +
+          summonBurnToAi +
+          (side === 'player' ? sacrificeAmuletDmg : 0),
       },
       log: addLog(state.log, state.turn, side, `${logText} (${posture}).`),
     };
@@ -1065,6 +1216,14 @@ export function playCardFromHand(params: {
       activatedThisTurn: false,
     };
     nextDuelist = { ...nextDuelist, supports: supCopy };
+    vfx.push({
+      id: nextUid('vfx'),
+      kind: 'SUPPORT',
+      targetSide: side,
+      slotIndex: sSlot,
+      affinity: card.affinity,
+      label: card.name,
+    });
 
     let builtState: DuelState = {
       ...state,
@@ -1078,6 +1237,9 @@ export function playCardFromHand(params: {
     };
     const trapRes = triggerEnemyTrapIfReady(builtState, 'ON_ENEMY_EVENT_OR_SUPPORT', side);
     builtState = checkWinner(trapRes.state);
+    if (trapRes.triggeredName) {
+      vfx.push({ id: nextUid('vfx'), kind: 'TRAP_FLASH', targetSide: enemySide, label: trapRes.triggeredName });
+    }
     return {
       state: builtState,
       shake: trapRes.triggeredName ? 'medium' : 'light',
@@ -1155,7 +1317,7 @@ export function playCardFromHand(params: {
       sound: 'drum_light',
       haptic: 'medium',
       vfx: [
-        { id: nextUid('vfx'), kind: 'BREATH', targetSide: side, affinity: card.affinity, label: card.name },
+        { id: nextUid('vfx'), kind: 'ARTIFACT', targetSide: side, affinity: card.affinity, label: card.name },
       ],
     };
   }
@@ -1212,20 +1374,30 @@ export function playCardFromHand(params: {
     const trapRes = triggerEnemyTrapIfReady(builtState, 'ON_ENEMY_EVENT_OR_SUPPORT', side);
     builtState = checkWinner(trapRes.state);
 
+    const eventVfx: VisualVfx[] = [
+      {
+        id: nextUid('vfx'),
+        kind: 'EVENT',
+        targetSide: 'center',
+        affinity: card.affinity,
+        label: card.name,
+      },
+    ];
+    if (trapRes.triggeredName) {
+      eventVfx.push({
+        id: nextUid('vfx'),
+        kind: 'TRAP_FLASH',
+        targetSide: enemySide,
+        label: trapRes.triggeredName,
+      });
+    }
+
     return {
       state: builtState,
       shake: 'medium',
-      sound: 'drum_medium',
+      sound: trapRes.triggeredName ? 'seal' : 'drum_medium',
       haptic: 'medium',
-      vfx: [
-        {
-          id: nextUid('vfx'),
-          kind: 'SHOCKWAVE',
-          targetSide: 'center',
-          affinity: card.affinity,
-          label: card.name,
-        },
-      ],
+      vfx: eventVfx,
     };
   }
 
@@ -1249,7 +1421,7 @@ export function activateSupport(
   const card = CARD_MAP[sup.cardId];
   if (!card) return { state, shake: 'none', sound: 'none', haptic: 'none', vfx: [] };
 
-  if (sup.cardId === 'esp_mvet_sagesse' && duelist.breath < 1) {
+  if ((sup.cardId === 'esp_mvet_sagesse' || sup.cardId === 'esp_souffle_korup') && duelist.breath < 1) {
     return { state, shake: 'none', sound: 'none', haptic: 'none', vfx: [] };
   }
 
@@ -1259,7 +1431,17 @@ export function activateSupport(
     supports: duelist.supports.map((s, i) => (i === slotIndex && s ? { ...s, activatedThisTurn: true } : s)),
   };
   let nextEnemy = state[enemySide];
-  const vfx: VisualVfx[] = [];
+  const vfx: VisualVfx[] = [
+    {
+      id: nextUid('vfx'),
+      kind: 'SUPPORT',
+      targetSide: side,
+      slotIndex,
+      affinity: card.affinity,
+      label: card.name,
+    },
+  ];
+  let supDmgToAi = 0;
 
   if (sup.cardId === 'anc_pretresse_ngondo') {
     nextDuelist.hp = Math.min(nextDuelist.maxHp, nextDuelist.hp + 400);
@@ -1317,6 +1499,7 @@ export function activateSupport(
       nextEnemy = { ...nextEnemy, fighters: eCopy };
     }
     nextEnemy.hp = Math.max(0, nextEnemy.hp - 150);
+    if (side === 'player') supDmgToAi += 150;
     vfx.push({ id: nextUid('vfx'), kind: 'DAMAGE', targetSide: enemySide, affinity: 'FOUDRE', label: '-150 PV' });
   } else if (sup.cardId === 'esp_alize_transmut') {
     let leadDone = false;
@@ -1331,6 +1514,61 @@ export function activateSupport(
       leadDone = true;
       return updated;
     });
+  } else if (sup.cardId === 'esp_souffle_korup') {
+    nextDuelist.breath -= 1;
+    let bestIdx = -1;
+    let bestScore = -1;
+    nextEnemy.fighters.forEach((f, idx) => {
+      if (!f) return;
+      const score = f.currentAtk + (f.posture === 'ATTAQUE' ? 900 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0 && nextEnemy.fighters[bestIdx]) {
+      const eCopy = [...nextEnemy.fighters];
+      eCopy[bestIdx] = {
+        ...eCopy[bestIdx]!,
+        posture: 'DEFENSE',
+        currentDef: Math.max(0, eCopy[bestIdx]!.currentDef - 300),
+      };
+      nextEnemy = { ...nextEnemy, fighters: eCopy };
+      vfx.push({
+        id: nextUid('vfx'),
+        kind: 'SHIELD_BLOCK',
+        targetSide: enemySide,
+        slotIndex: bestIdx,
+        affinity: 'AIR',
+        label: '-300 DEF',
+      });
+    }
+    if (nextDuelist.hp < nextEnemy.hp) {
+      nextDuelist.hp = Math.min(nextDuelist.maxHp, nextDuelist.hp + 250);
+      vfx.push({ id: nextUid('vfx'), kind: 'HEAL', targetSide: side, affinity: 'AIR', label: '+250 PV' });
+    }
+  } else if (sup.cardId === 'esp_forge_mandara') {
+    let weakIdx = -1;
+    let lowAtk = 999999;
+    nextDuelist.fighters.forEach((f, idx) => {
+      if (f && f.currentAtk < lowAtk) {
+        lowAtk = f.currentAtk;
+        weakIdx = idx;
+      }
+    });
+    if (weakIdx >= 0 && nextDuelist.fighters[weakIdx]) {
+      const fCopy = [...nextDuelist.fighters];
+      fCopy[weakIdx] = { ...fCopy[weakIdx]!, currentAtk: fCopy[weakIdx]!.currentAtk + 300 };
+      nextDuelist.fighters = fCopy;
+    }
+    if (nextDuelist.ancestorsWorld.length >= 2) {
+      nextDuelist.breath += 1;
+      vfx.push({ id: nextUid('vfx'), kind: 'BREATH', targetSide: side, affinity: 'FEU', label: '+1 Souffle' });
+    } else {
+      nextEnemy.hp = Math.max(0, nextEnemy.hp - 150);
+      if (side === 'player') supDmgToAi += 150;
+      vfx.push({ id: nextUid('vfx'), kind: 'DAMAGE', targetSide: enemySide, affinity: 'FEU', label: '-150 PV' });
+    }
   }
 
   const nextState = checkWinner({
@@ -1339,8 +1577,7 @@ export function activateSupport(
     [enemySide]: nextEnemy,
     stats: {
       ...state.stats,
-      totalDamageDealt:
-        state.stats.totalDamageDealt + (sup.cardId === 'esp_eclair_orisha' && side === 'player' ? 150 : 0),
+      totalDamageDealt: state.stats.totalDamageDealt + supDmgToAi,
     },
     log: addLog(state.log, state.turn, side, `${nextDuelist.name} active le Soutien ${card.name}.`),
   });
@@ -1384,7 +1621,7 @@ export function activateAncestorFromGraveyard(
   const vfx: VisualVfx[] = [
     {
       id: nextUid('vfx'),
-      kind: 'BREATH',
+      kind: 'ANCESTOR',
       targetSide: side,
       affinity: card.affinity,
       label: `Ancêtre · ${card.name}`,
@@ -1432,6 +1669,20 @@ export function activateAncestorFromGraveyard(
       nextDuelist.deck = rest;
       nextDuelist.hand = [...nextDuelist.hand, drawn];
     }
+  } else if (card.id === 'anc_tisseur_kuba') {
+    const fighterIdx = [...nextDuelist.ancestorsWorld]
+      .reverse()
+      .findIndex((a) => a.uid !== ancestorUid && CARD_MAP[a.cardId]?.slotRole === 'COMBATTANT');
+    if (fighterIdx >= 0) {
+      const realIdx = nextDuelist.ancestorsWorld.length - 1 - fighterIdx;
+      const recalled = nextDuelist.ancestorsWorld[realIdx];
+      nextDuelist.ancestorsWorld = nextDuelist.ancestorsWorld.filter((_, i) => i !== realIdx);
+      nextDuelist.usedAncestorUids = nextDuelist.usedAncestorUids.filter((u) => u !== recalled.uid);
+      nextDuelist.hand = [...nextDuelist.hand, recalled];
+    }
+    nextDuelist.fighters = nextDuelist.fighters.map((f) =>
+      f ? { ...f, currentAtk: f.currentAtk + 200 } : null
+    );
   }
 
   return {
@@ -1520,10 +1771,7 @@ export function declareAttack(params: {
     return { state, shake: 'none', sound: 'none', haptic: 'none', vfx: [] };
   }
 
-  // Marquer l'attaquant comme ayant attaqué
-  const aCopy = [...attackerDuelist.fighters];
-  aCopy[attackerSlot] = { ...attacker, hasAttackedThisTurn: true };
-  attackerDuelist = { ...attackerDuelist, fighters: aCopy };
+  const baseAtkStats = getEffectiveStats(state, attackerSide, attackerSlot);
 
   // 1. Vérifier les Pièges ennemis (ON_DIRECT_ATTACK ou ON_ENEMY_ATTACK)
   const trapIdx = defenderDuelist.traps.findIndex((t) => {
@@ -1545,6 +1793,9 @@ export function declareAttack(params: {
       ancestorsWorld: [...defenderDuelist.ancestorsWorld, { uid: trap.uid, cardId: trap.cardId }],
     };
 
+    const trapDestroyedSlots: { side: 'player' | 'ai'; slot: number; affinity: Affinity }[] = [];
+    let attackerDestroyedByTrap = false;
+
     if (trapDef.id === 'pie_ngondo') {
       const fCopy = [...attackerDuelist.fighters];
       if (fCopy[attackerSlot]) {
@@ -1556,9 +1807,22 @@ export function declareAttack(params: {
       }
       attackerDuelist = { ...attackerDuelist, fighters: fCopy };
     } else if (trapDef.id === 'pie_miroir_bamendjou') {
-      const effAtk = getEffectiveStats(state, attackerSide, attackerSlot).atk;
+      const effAtk = baseAtkStats.atk;
       if (effAtk >= 1300) {
-        attackerDuelist = sendFighterToAncestors(attackerDuelist, attackerSlot);
+        const mirRes = sendFighterToAncestors(attackerDuelist, attackerSlot, false);
+        attackerDuelist = mirRes.duelist;
+        attackerDestroyedByTrap = true;
+        trapDestroyedSlots.push({
+          side: attackerSide,
+          slot: attackerSlot,
+          affinity: attacker.affinity,
+        });
+        if (mirRes.amuletBurnDamage > 0) {
+          defenderDuelist = {
+            ...defenderDuelist,
+            hp: Math.max(0, defenderDuelist.hp - mirRes.amuletBurnDamage),
+          };
+        }
       }
       attackerDuelist = { ...attackerDuelist, hp: Math.max(0, attackerDuelist.hp - 400) };
     } else if (trapDef.id === 'anc_serment_actes') {
@@ -1570,6 +1834,20 @@ export function declareAttack(params: {
         const [d, ...rest] = defenderDuelist.deck;
         defenderDuelist = { ...defenderDuelist, deck: rest, hand: [...defenderDuelist.hand, d] };
       }
+    } else if (trapDef.id === 'pie_sable_benoue') {
+      const fCopy = [...attackerDuelist.fighters];
+      if (fCopy[attackerSlot]) {
+        fCopy[attackerSlot] = {
+          ...fCopy[attackerSlot]!,
+          posture: 'DEFENSE',
+          currentAtk: Math.max(0, fCopy[attackerSlot]!.currentAtk - 300),
+        };
+      }
+      attackerDuelist = {
+        ...attackerDuelist,
+        fighters: fCopy,
+        breath: Math.max(0, attackerDuelist.breath - 1),
+      };
     }
 
     const trapState = checkWinner({
@@ -1591,6 +1869,8 @@ export function declareAttack(params: {
       ),
     });
 
+    const trapDmg = trapDef.id === 'pie_miroir_bamendjou' ? 400 : 0;
+
     return {
       state: trapState,
       shake: 'heavy',
@@ -1611,19 +1891,30 @@ export function declareAttack(params: {
         attackerCardId: attacker.cardId,
         attackerAffinity: attacker.affinity,
         targetSlot,
-        damagedSide: trapDef.id === 'pie_miroir_bamendjou' ? attackerSide : 'none',
-        damageAmount: trapDef.id === 'pie_miroir_bamendjou' ? 400 : 0,
+        targetCardId: targetSlot !== null ? defenderDuelist.fighters[targetSlot]?.cardId : undefined,
+        targetAffinity: targetSlot !== null ? defenderDuelist.fighters[targetSlot]?.affinity : undefined,
+        baseAtk: baseAtkStats.atk,
+        effectiveAtk: baseAtkStats.atk,
+        elementalRelation: 'NEUTRAL',
+        elementalPercentDelta: 0,
+        impactTier: attackerDestroyedByTrap ? 'HEAVY' : 'NORMAL',
+        damagedSide: trapDmg > 0 ? attackerSide : 'none',
+        damageAmount: trapDmg,
         outcomeText: trapDef.name,
         subLabel: 'Attaque interceptée par un Piège !',
+        blockedByDefense: true,
+        attackerDestroyed: attackerDestroyedByTrap,
+        trapTriggeredName: trapDef.name,
+        destroyedSlots: trapDestroyedSlots,
       },
     };
   }
 
   // 2. Attaque directe sur les PV
-  const atkStats = getEffectiveStats(state, attackerSide, attackerSlot);
   if (targetSlot === null) {
-    const dmg = atkStats.atk;
-    defenderDuelist = { ...defenderDuelist, hp: Math.max(0, defenderDuelist.hp - dmg) };
+    const dmg = baseAtkStats.atk;
+    const nextHp = Math.max(0, defenderDuelist.hp - dmg);
+    defenderDuelist = { ...defenderDuelist, hp: nextHp };
     const nextState = checkWinner({
       ...state,
       [attackerSide]: attackerDuelist,
@@ -1640,9 +1931,22 @@ export function declareAttack(params: {
       ),
     });
 
+    const directTier: ImpactTier =
+      nextState.winner || dmg >= 1800
+        ? 'CRITICAL'
+        : dmg >= 1100
+        ? 'HEAVY'
+        : dmg >= 550
+        ? 'NORMAL'
+        : 'LIGHT';
+    const bigHpDrop =
+      Boolean(nextState.winner) ||
+      dmg >= 1500 ||
+      nextHp <= Math.round(defenderDuelist.maxHp * 0.3);
+
     return {
       state: nextState,
-      shake: dmg >= 1500 ? 'heavy' : 'medium',
+      shake: directTier === 'CRITICAL' || directTier === 'HEAVY' ? 'heavy' : directTier === 'NORMAL' ? 'medium' : 'light',
       sound: nextState.winner ? 'victory' : 'drum_heavy',
       haptic: 'heavy',
       vfx: [
@@ -1660,26 +1964,36 @@ export function declareAttack(params: {
         attackerCardId: attacker.cardId,
         attackerAffinity: attacker.affinity,
         targetSlot: null,
+        baseAtk: dmg,
+        effectiveAtk: dmg,
+        elementalRelation: 'NEUTRAL',
+        elementalPercentDelta: 0,
+        impactTier: directTier,
         damagedSide: defenderSide,
         damageAmount: dmg,
         outcomeText: `-${dmg} PV`,
         subLabel: `${attackerDef.name} · Frappe directe`,
+        bigHpDrop,
       },
     };
   }
 
-  // 3. Duel Combattant vs Combattant avec modificateur d'affinité
+  // 3. Duel Combattant vs Combattant avec modificateur élémentaire (+25 % / -20 %)
   const defender = defenderDuelist.fighters[targetSlot]!;
   const defenderDef = CARD_MAP[defender.cardId]!;
   const defStats = getEffectiveStats(state, defenderSide, targetSlot);
 
-  const affinityBonus = getAffinityAdvantageBonus(attacker.affinity, defender.affinity);
-  const effectiveAtk = Math.max(0, atkStats.atk + affinityBonus);
+  const elemental = applyElementalAttackModifier(
+    baseAtkStats.atk,
+    attacker.affinity,
+    defender.affinity
+  );
+  const effectiveAtk = elemental.effectiveAtk;
   const affinityTag =
-    affinityBonus > 0
-      ? ` (+${affinityBonus} Affinité)`
-      : affinityBonus < 0
-      ? ` (${affinityBonus} Affinité)`
+    elemental.relation === 'ADVANTAGE'
+      ? ` (+${elemental.percentDelta}% Faiblesse)`
+      : elemental.relation === 'RESISTED'
+      ? ` (${elemental.percentDelta}% Résisté)`
       : '';
 
   let damagedSide: 'player' | 'ai' | 'none' = 'none';
@@ -1690,11 +2004,27 @@ export function declareAttack(params: {
   let shake: ShakeIntensity = 'medium';
   let aiDefeated = 0;
   let playerDealtDmg = 0;
+  const targetWasDefense = defender.posture === 'DEFENSE';
+  let blockedByDefense = false;
+  let targetSurvived = false;
+  let attackerDestroyed = false;
+  const destroyedSlots: { side: 'player' | 'ai'; slot: number; affinity: Affinity }[] = [];
 
   if (defender.posture === 'ATTAQUE') {
     if (effectiveAtk > defStats.atk) {
       const diff = effectiveAtk - defStats.atk;
-      defenderDuelist = sendFighterToAncestors(defenderDuelist, targetSlot);
+      const defFallen = sendFighterToAncestors(defenderDuelist, targetSlot, false);
+      defenderDuelist = defFallen.duelist;
+      destroyedSlots.push({ side: defenderSide, slot: targetSlot, affinity: defender.affinity });
+      vfx.push({ id: nextUid('vfx'), kind: 'SHATTER', targetSide: defenderSide, slotIndex: targetSlot, affinity: defender.affinity });
+      if (defFallen.amuletBurnDamage > 0) {
+        attackerDuelist = { ...attackerDuelist, hp: Math.max(0, attackerDuelist.hp - defFallen.amuletBurnDamage) };
+        if (defenderSide === 'player') playerDealtDmg += defFallen.amuletBurnDamage;
+      }
+      if (attacker.cardId === 'gue_champion_makossa') {
+        attackerDuelist = { ...attackerDuelist, breath: attackerDuelist.breath + 1 };
+        vfx.push({ id: nextUid('vfx'), kind: 'BREATH', targetSide: attackerSide, slotIndex: attackerSlot, affinity: 'FOUDRE', label: '+1 Souffle' });
+      }
       if (defenderSide === 'ai') aiDefeated += 1;
       if (diff > 0) {
         defenderDuelist = { ...defenderDuelist, hp: Math.max(0, defenderDuelist.hp - diff) };
@@ -1708,17 +2038,45 @@ export function declareAttack(params: {
       if (diff > 0) {
         vfx.push({ id: nextUid('vfx'), kind: 'DAMAGE', targetSide: defenderSide, affinity: attacker.affinity, label: `-${diff} PV` });
       }
-      shake = diff >= 800 ? 'heavy' : 'medium';
+      shake = diff >= 800 || elemental.relation === 'ADVANTAGE' ? 'heavy' : 'medium';
     } else if (effectiveAtk === defStats.atk) {
-      attackerDuelist = sendFighterToAncestors(attackerDuelist, attackerSlot);
-      defenderDuelist = sendFighterToAncestors(defenderDuelist, targetSlot);
+      const atkFallen = sendFighterToAncestors(attackerDuelist, attackerSlot, false);
+      const defFallen = sendFighterToAncestors(defenderDuelist, targetSlot, false);
+      attackerDuelist = atkFallen.duelist;
+      defenderDuelist = defFallen.duelist;
+      attackerDestroyed = true;
+      if (atkFallen.amuletBurnDamage > 0) {
+        defenderDuelist = { ...defenderDuelist, hp: Math.max(0, defenderDuelist.hp - atkFallen.amuletBurnDamage) };
+        if (attackerSide === 'player') playerDealtDmg += atkFallen.amuletBurnDamage;
+      }
+      if (defFallen.amuletBurnDamage > 0) {
+        attackerDuelist = { ...attackerDuelist, hp: Math.max(0, attackerDuelist.hp - defFallen.amuletBurnDamage) };
+        if (defenderSide === 'player') playerDealtDmg += defFallen.amuletBurnDamage;
+      }
+      destroyedSlots.push(
+        { side: attackerSide, slot: attackerSlot, affinity: attacker.affinity },
+        { side: defenderSide, slot: targetSlot, affinity: defender.affinity }
+      );
       aiDefeated += 1;
       outcomeText = 'Double Destruction';
       subLabel = `Égalité d’ATK (${effectiveAtk})${affinityTag}`;
-      vfx.push({ id: nextUid('vfx'), kind: 'SLASH', targetSide: defenderSide, slotIndex: targetSlot, affinity: attacker.affinity });
+      shake = 'heavy';
+      vfx.push(
+        { id: nextUid('vfx'), kind: 'SLASH', targetSide: defenderSide, slotIndex: targetSlot, affinity: attacker.affinity },
+        { id: nextUid('vfx'), kind: 'SHATTER', targetSide: defenderSide, slotIndex: targetSlot, affinity: defender.affinity },
+        { id: nextUid('vfx'), kind: 'SHATTER', targetSide: attackerSide, slotIndex: attackerSlot, affinity: attacker.affinity }
+      );
     } else {
       const diff = defStats.atk - effectiveAtk;
-      attackerDuelist = sendFighterToAncestors(attackerDuelist, attackerSlot);
+      const atkFallen = sendFighterToAncestors(attackerDuelist, attackerSlot, false);
+      attackerDuelist = atkFallen.duelist;
+      attackerDestroyed = true;
+      targetSurvived = true;
+      if (atkFallen.amuletBurnDamage > 0) {
+        defenderDuelist = { ...defenderDuelist, hp: Math.max(0, defenderDuelist.hp - atkFallen.amuletBurnDamage) };
+        if (attackerSide === 'player') playerDealtDmg += atkFallen.amuletBurnDamage;
+      }
+      destroyedSlots.push({ side: attackerSide, slot: attackerSlot, affinity: attacker.affinity });
       attackerDuelist = { ...attackerDuelist, hp: Math.max(0, attackerDuelist.hp - diff) };
       damagedSide = attackerSide;
       damageAmount = diff;
@@ -1728,17 +2086,29 @@ export function declareAttack(params: {
       }
       outcomeText = `-${diff} PV`;
       subLabel = `${attackerDef.name} brisé par la riposte${affinityTag}`;
-      vfx.push({ id: nextUid('vfx'), kind: 'DAMAGE', targetSide: attackerSide, affinity: defender.affinity, label: `-${diff} PV` });
+      shake = diff >= 800 ? 'heavy' : 'medium';
+      vfx.push(
+        { id: nextUid('vfx'), kind: 'SHATTER', targetSide: attackerSide, slotIndex: attackerSlot, affinity: attacker.affinity },
+        { id: nextUid('vfx'), kind: 'DAMAGE', targetSide: attackerSide, affinity: defender.affinity, label: `-${diff} PV` }
+      );
     }
   } else {
     if (effectiveAtk > defStats.def) {
-      defenderDuelist = sendFighterToAncestors(defenderDuelist, targetSlot);
+      const defFallen = sendFighterToAncestors(defenderDuelist, targetSlot, false);
+      defenderDuelist = defFallen.duelist;
+      destroyedSlots.push({ side: defenderSide, slot: targetSlot, affinity: defender.affinity });
+      if (defFallen.amuletBurnDamage > 0) {
+        attackerDuelist = { ...attackerDuelist, hp: Math.max(0, attackerDuelist.hp - defFallen.amuletBurnDamage) };
+        if (defenderSide === 'player') playerDealtDmg += defFallen.amuletBurnDamage;
+      }
       if (defenderSide === 'ai') aiDefeated += 1;
       const hasPierce =
         attacker.cardId === 'gue_faucon_mandara' ||
         attackerDuelist.artifact?.cardId === 'art_lance_benoue';
       const pierceDmg = hasPierce
         ? effectiveAtk - defStats.def
+        : attacker.cardId === 'gue_champion_makossa'
+        ? 350
         : attacker.cardId === 'gue_pisteur_bassa'
         ? 250
         : 0;
@@ -1754,12 +2124,18 @@ export function declareAttack(params: {
         outcomeText = 'Garde Brisée';
       }
       subLabel = `${defenderDef.name} détruit en Défense${affinityTag}`;
-      vfx.push({ id: nextUid('vfx'), kind: 'SLASH', targetSide: defenderSide, slotIndex: targetSlot, affinity: attacker.affinity });
+      shake = pierceDmg >= 700 || elemental.relation === 'ADVANTAGE' ? 'heavy' : 'medium';
+      vfx.push(
+        { id: nextUid('vfx'), kind: 'SLASH', targetSide: defenderSide, slotIndex: targetSlot, affinity: attacker.affinity },
+        { id: nextUid('vfx'), kind: 'SHATTER', targetSide: defenderSide, slotIndex: targetSlot, affinity: defender.affinity }
+      );
     } else {
-      outcomeText = 'Défense Solide';
+      blockedByDefense = true;
+      targetSurvived = true;
+      outcomeText = elemental.relation === 'RESISTED' ? 'Résisté & Bloqué' : 'Défense Solide';
       subLabel = `${defenderDef.name} résiste (${defStats.def} DEF)${affinityTag}`;
       shake = 'light';
-      vfx.push({ id: nextUid('vfx'), kind: 'SHOCKWAVE', targetSide: defenderSide, slotIndex: targetSlot, affinity: defender.affinity, label: 'Bloqué' });
+      vfx.push({ id: nextUid('vfx'), kind: 'SHIELD_BLOCK', targetSide: defenderSide, slotIndex: targetSlot, affinity: defender.affinity, label: 'Bloqué' });
     }
   }
 
@@ -1775,11 +2151,29 @@ export function declareAttack(params: {
     log: addLog(state.log, state.turn, attackerSide, `${outcomeText} · ${subLabel}.`),
   });
 
+  const targetWasKilled = destroyedSlots.some((d) => d.side === defenderSide && d.slot === targetSlot);
+  const impactTier: ImpactTier =
+    elemental.relation === 'ADVANTAGE' && (targetWasKilled || damageAmount >= 600)
+      ? 'CRITICAL'
+      : nextState.winner || damageAmount >= 1500
+      ? 'CRITICAL'
+      : damageAmount >= 850 || (targetWasKilled && attackerDestroyed)
+      ? 'HEAVY'
+      : blockedByDefense || (damageAmount > 0 && damageAmount <= 350 && !targetWasKilled)
+      ? 'LIGHT'
+      : 'NORMAL';
+
+  const bigHpDrop =
+    Boolean(nextState.winner) ||
+    damageAmount >= 1500 ||
+    (damagedSide !== 'none' &&
+      nextState[damagedSide].hp <= Math.round(nextState[damagedSide].maxHp * 0.3));
+
   return {
     state: nextState,
     shake,
     sound: nextState.winner ? 'victory' : damageAmount > 0 ? 'drum_heavy' : 'drum_medium',
-    haptic: damageAmount > 0 ? 'heavy' : 'medium',
+    haptic: damageAmount > 0 ? 'heavy' : blockedByDefense ? 'light' : 'medium',
     vfx,
     attackInfo: {
       attackerSide,
@@ -1788,10 +2182,22 @@ export function declareAttack(params: {
       attackerAffinity: attacker.affinity,
       targetSlot,
       targetCardId: defender.cardId,
+      targetAffinity: defender.affinity,
+      baseAtk: baseAtkStats.atk,
+      effectiveAtk,
+      elementalRelation: elemental.relation,
+      elementalPercentDelta: elemental.percentDelta,
+      impactTier,
       damagedSide,
       damageAmount,
       outcomeText,
       subLabel,
+      targetWasDefense,
+      blockedByDefense,
+      targetSurvived,
+      attackerDestroyed,
+      bigHpDrop,
+      destroyedSlots,
     },
   };
 }
@@ -2024,6 +2430,16 @@ function startTurnForSide(state: DuelState, side: 'player' | 'ai', nextTurnNumbe
       state.activeEvent.ownerSide === side
     ) {
       duelist = { ...duelist, hp: Math.min(duelist.maxHp, duelist.hp + 250) };
+    } else if (
+      state.activeEvent.cardId === 'evt_nuit_ancetres' &&
+      duelist.ancestorsWorld.length >= 2
+    ) {
+      duelist = {
+        ...duelist,
+        breath: duelist.breath + 1,
+        hp: Math.min(duelist.maxHp, duelist.hp + 200),
+      };
+      logs.push(`Nuit des Masques Ancestraux : +1 Souffle et +200 PV.`);
     }
   }
 
@@ -2163,7 +2579,8 @@ function evaluateFighterPower(state: DuelState, side: 'player' | 'ai', slotIdx: 
   if (def?.family === 'DIVINITE') score += 450;
   if (def?.canDirectAttack) score += 260;
   if (def?.evolution) score += 120;
-  if (f.cardId === 'anc_fon_bafut' || f.cardId === 'div_ngog_terre') score += 300;
+  if (f.cardId === 'anc_fon_bafut' || f.cardId === 'div_ngog_terre' || f.cardId === 'gue_colosse_bamileke') score += 300;
+  if (f.cardId === 'gue_champion_makossa' || f.cardId === 'anc_tisseur_kuba') score += 220;
   return score;
 }
 
@@ -2210,9 +2627,9 @@ function computeBestPosture(state: DuelState, atk: number, def: number, affinity
     if (!f) return;
     const pStats = getEffectiveStats(state, 'player', idx);
     playerMaxThreat = Math.max(playerMaxThreat, pStats.atk);
-    const bonus = getAffinityAdvantageBonus(affinity, f.affinity);
+    const effAtk = applyElementalAttackModifier(atk, affinity, f.affinity).effectiveAtk;
     const targetStat = f.posture === 'ATTAQUE' ? pStats.atk : pStats.def;
-    if (atk + bonus > targetStat) {
+    if (effAtk > targetStat) {
       canWinAny = true;
     }
   });
@@ -2238,8 +2655,7 @@ function canFighterWinAnyMatchup(state: DuelState, aiSlot: number): boolean {
   return playerFighters.some(({ pf, idx }) => {
     if (!pf) return false;
     const pStats = getEffectiveStats(state, 'player', idx);
-    const bonus = getAffinityAdvantageBonus(f.affinity, pf.affinity);
-    const effAtk = aiStats.atk + bonus;
+    const effAtk = applyElementalAttackModifier(aiStats.atk, f.affinity, pf.affinity).effectiveAtk;
     const targetStat = pf.posture === 'ATTAQUE' ? pStats.atk : pStats.def;
     return effAtk > targetStat;
   });
@@ -2505,6 +2921,8 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
       if (s.cardId === 'esp_tamtam_appel' || s.cardId === 'esp_alize_transmut') return aiFightersCount > 0;
       if (s.cardId === 'esp_eclair_orisha') return state.player.fighters.some(Boolean) || state.player.hp <= 400;
       if (s.cardId === 'esp_mvet_sagesse') return state.ai.breath >= 1 && state.ai.deck.length > 0 && (aiFightersCount > 0 || state.ai.hand.length <= 3);
+      if (s.cardId === 'esp_souffle_korup') return state.ai.breath >= 1 && state.player.fighters.some((pf) => pf?.posture === 'ATTAQUE');
+      if (s.cardId === 'esp_forge_mandara') return aiFightersCount > 0 || state.ai.ancestorsWorld.length >= 2;
       return false;
     });
     if (usefulSupIdx >= 0) {
@@ -2521,6 +2939,11 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
         }
         if (c.id === 'anc_pretresse_ngondo') return state.ai.hp <= state.ai.maxHp - 400;
         if (c.id === 'anc_griot_faro' || c.id === 'anc_serment_actes') return state.ai.deck.length > 0;
+        if (c.id === 'anc_tisseur_kuba') {
+          return state.ai.ancestorsWorld.some(
+            (other) => other.uid !== a.uid && CARD_MAP[other.cardId]?.slotRole === 'COMBATTANT'
+          );
+        }
         return aiFightersCount > 0;
       });
       if (usefulAnc && (diff === 'DIFFICILE' || Math.random() > 0.3)) {
@@ -2606,8 +3029,11 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
         if (!defender) return;
         const pStats = getEffectiveStats(state, 'player', tSlot);
         const dPower = evaluateFighterPower(state, 'player', tSlot);
-        const affBonus = getAffinityAdvantageBonus(attacker.affinity, defender.affinity);
-        const effAtk = aStats.atk + affBonus;
+        const effAtk = applyElementalAttackModifier(
+          aStats.atk,
+          attacker.affinity,
+          defender.affinity
+        ).effectiveAtk;
 
         let pairScore = -10000;
         if (defender.posture === 'ATTAQUE') {
@@ -2617,7 +3043,11 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
             const canSmallerWin = readyAttackers.some((other) => {
               if (other.idx === aSlot || !other.f) return false;
               const oStats = getEffectiveStats(state, 'ai', other.idx);
-              const oAtk = oStats.atk + getAffinityAdvantageBonus(other.f.affinity, defender.affinity);
+              const oAtk = applyElementalAttackModifier(
+                oStats.atk,
+                other.f.affinity,
+                defender.affinity
+              ).effectiveAtk;
               return oAtk > pStats.atk && oAtk < effAtk;
             });
             pairScore = dPower + dmg * 0.7 - (canSmallerWin && diff !== 'FACILE' ? dmg * 0.35 : 0);
@@ -2634,13 +3064,19 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
               state.ai.artifact?.cardId === 'art_lance_benoue';
             const pierceDmg = hasPierce
               ? effAtk - pStats.def
+              : attacker.cardId === 'gue_champion_makossa'
+              ? 350
               : attacker.cardId === 'gue_pisteur_bassa'
               ? 250
               : 0;
             const canSmallerBreak = readyAttackers.some((other) => {
               if (other.idx === aSlot || !other.f) return false;
               const oStats = getEffectiveStats(state, 'ai', other.idx);
-              const oAtk = oStats.atk + getAffinityAdvantageBonus(other.f.affinity, defender.affinity);
+              const oAtk = applyElementalAttackModifier(
+                oStats.atk,
+                other.f.affinity,
+                defender.affinity
+              ).effectiveAtk;
               return oAtk > pStats.def && oAtk < effAtk;
             });
             pairScore = dPower * 0.9 + pierceDmg * 0.7 - (canSmallerBreak && diff !== 'FACILE' ? 220 : 0);
