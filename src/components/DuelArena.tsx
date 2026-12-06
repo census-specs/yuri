@@ -91,6 +91,9 @@ interface CenterDamageState {
   isBlocked: boolean;
   affinity: Affinity;
   affinityColor: string;
+  elementalRelation: AttackVisualInfo['elementalRelation'];
+  elementalPercentDelta: number;
+  impactTier: AttackVisualInfo['impactTier'];
 }
 
 interface DrawAnimState {
@@ -299,7 +302,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
         const clearStrike = window.setTimeout(() => {
           setStrikeOverlay((curr) => (curr?.key === strikeKey ? null : curr));
-        }, 720);
+        }, 1080);
         timersRef.current.push(clearStrike);
 
         const affHex = AFFINITY_META[info.attackerAffinity].colorHex;
@@ -314,6 +317,9 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             isBlocked: Boolean(info.blockedByDefense),
             affinity: info.attackerAffinity,
             affinityColor: affHex,
+            elementalRelation: info.elementalRelation,
+            elementalPercentDelta: info.elementalPercentDelta,
+            impactTier: info.impactTier,
           });
           setShake((p) => ({
             intensity: outcome.shake === 'none' ? 'medium' : outcome.shake,
@@ -848,6 +854,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                   strikeOverlay.toY
                 )}
                 fill="none"
+                className="yori-strike-path"
                 stroke="#FFE14D"
                 strokeWidth="1.6"
                 strokeLinecap="round"
@@ -859,6 +866,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 y1={strikeOverlay.fromY}
                 x2={strikeOverlay.toX}
                 y2={strikeOverlay.toY}
+                className="yori-strike-path"
                 stroke={strikeAffColor}
                 strokeWidth={strikeAff === 'TERRE' ? '2.2' : '1.4'}
                 strokeLinecap="round"
@@ -889,6 +897,26 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
             ) : null}
           </svg>
 
+          {/* Impact élémentaire au point de contact : l'effet dépend réellement de l'affinité et de l'issue du duel. */}
+          <div
+            className={`yori-element-impact yori-impact-${strikeAff.toLowerCase()} yori-impact-${strikeOverlay.info.impactTier.toLowerCase()}`}
+            style={{
+              left: strikeOverlay.toX,
+              top: strikeOverlay.toY,
+              '--impact-color': strikeAffColor,
+              '--impact-glow': AFFINITY_META[strikeAff].glowHex,
+              animationDelay: '360ms',
+            } as React.CSSProperties}
+            aria-hidden="true"
+          >
+            <span className="yori-impact-ring" />
+            <span className="yori-impact-core" />
+            <span className="yori-impact-fragment yori-fragment-one" />
+            <span className="yori-impact-fragment yori-fragment-two" />
+            <span className="yori-impact-fragment yori-fragment-three" />
+            <span className="yori-impact-fragment yori-fragment-four" />
+          </div>
+
           <div
             style={
               {
@@ -900,7 +928,13 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 boxShadow: `0 0 32px ${strikeAffColor}`,
               } as React.CSSProperties
             }
-            className="animate-strike-travel absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1"
+            className={`animate-strike-travel yori-strike-projectile absolute h-24 w-16 overflow-hidden rounded-xl border-2 bg-[#241B17] p-1 ${
+              strikeOverlay.info.elementalRelation === 'ADVANTAGE'
+                ? 'yori-strike-advantage'
+                : strikeOverlay.info.elementalRelation === 'RESISTED'
+                ? 'yori-strike-resisted'
+                : ''
+            }`}
           >
             <CardArt
               card={strikeAttackerCard}
@@ -993,6 +1027,19 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
                 >
                   {centerDamage.outcomeText}
                 </p>
+                {centerDamage.elementalRelation !== 'NEUTRAL' ? (
+                  <p
+                    className={`mt-2 rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] ${
+                      centerDamage.elementalRelation === 'ADVANTAGE'
+                        ? 'border-amber-300/50 bg-amber-400/15 text-amber-200'
+                        : 'border-sky-300/40 bg-sky-400/10 text-sky-200'
+                    }`}
+                  >
+                    {centerDamage.elementalRelation === 'ADVANTAGE'
+                      ? `Faiblesse exploitée · +${centerDamage.elementalPercentDelta}%`
+                      : `Résistance · ${centerDamage.elementalPercentDelta}%`}
+                  </p>
+                ) : null}
                 <p className="mt-1 font-display text-xs font-semibold text-[#D4A853]">
                   {centerDamage.subLabel}
                 </p>
