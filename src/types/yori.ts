@@ -119,6 +119,8 @@ export interface CardDefinition {
   affinity: Affinity;
   lineage: CardLineage;
   cost: number;
+  /** Poids relatif de pioche (plus bas = carte plus rare). Si absent, calculé depuis la puissance/coût. */
+  drawWeight?: number;
   requiresSacrificeCount?: number;
   sacrificeConsequence?: SacrificeConsequence;
   atk?: number;
