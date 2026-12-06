@@ -455,7 +455,7 @@ export function getGuidedTutorialDirective(state: DuelState): GuidedTutorialDire
         return {
           id: 't4_final_amiral',
           shortPrompt: 'Touchez « Amiral des Marées Sawa » puis la barre haute de Maître Njoh (-2 250 PV) !',
-          impactCue: 'Réduit Maître Njoh à 1 400 PV avant le coup de grâce de Nyambe.',
+          impactCue: 'Réduit Maître Njoh à 1 187 PV avant le coup de grâce de Nyambe.',
           target: { kind: 'ATTACK_DIRECT', attackerSlot: amiralSlot },
         };
       }

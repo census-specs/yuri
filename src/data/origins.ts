@@ -37,8 +37,8 @@ export const ORIGIN_REGIONS: OriginRegion[] = [
     description:
       'Des eaux sacrées du Wouri aux chefferies sculptées des Grassfields, de la caverne de Ngog Lituba aux sommets des Monts Mandara, découvrez la mémoire véritable et les mythes fondateurs.',
     isPlayable: true,
-    actLabel: 'Acte I · 10 chapitres (Chapitre 1 jouable)',
-    starterBonusLabel: 'Deck fondateur de 20 cartes · 4 lignées',
+    actLabel: 'Acte I · 12 nœuds (Chapitres 1 et 2 jouables)',
+    starterBonusLabel: 'Deck fondateur de 30 cartes · 4 lignées',
     portraitUrl: ASSETS.heroInitiate,
   },
   {

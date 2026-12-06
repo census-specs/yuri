@@ -137,7 +137,7 @@ export const CARDS_V1: CardDefinition[] = [
   },
 
   // ==========================================
-  // 2. ANCÊTRES (7) — Peuvent agir depuis le Monde des Ancêtres
+  // 2. ANCÊTRES (8) — Peuvent agir depuis le Monde des Ancêtres
   // ==========================================
   {
     id: 'anc_mbombog',
@@ -293,7 +293,7 @@ export const CARDS_V1: CardDefinition[] = [
   },
 
   // ==========================================
-  // 3. GUERRIERS (16) — Combat & Évolutions Volontaires
+  // 3. GUERRIERS (19) — Combat & Évolutions Volontaires
   // ==========================================
   {
     id: 'gue_eclaireur_wouri',
@@ -481,7 +481,7 @@ export const CARDS_V1: CardDefinition[] = [
       targetCardId: 'gue_lion_benoue',
       cost: 3,
       requirementId: 'HP_UNDER_5000',
-      requirementLabel: 'Vos PV sont à 5 500 ou moins',
+      requirementLabel: 'Vos PV sont à 68 % de leur maximum ou moins',
       narrativeReason:
         'Quand l’épreuve devient critique, le danseur éveille la colère protectrice du Lion de la Bénoué.',
     },
@@ -661,7 +661,7 @@ export const CARDS_V1: CardDefinition[] = [
   },
 
   // ==========================================
-  // 4. ESPRITS (9) — Soutiens (5) & Pièges (4)
+  // 4. ESPRITS (13) — Soutiens (7) & Pièges (6)
   // ==========================================
   {
     id: 'esp_tamtam_appel',
@@ -853,7 +853,7 @@ export const CARDS_V1: CardDefinition[] = [
   },
 
   // ==========================================
-  // 5. ARTEFACTS (4) — Bonus Temporaires
+  // 5. ARTEFACTS (5) — Bonus Temporaires
   // ==========================================
   {
     id: 'art_tambour_royal',
@@ -933,7 +933,7 @@ export const CARDS_V1: CardDefinition[] = [
   },
 
   // ==========================================
-  // 6. ÉVÉNEMENTS (5) — Un seul actif sur le terrain
+  // 6. ÉVÉNEMENTS (6) — Un seul actif sur le terrain
   // ==========================================
   {
     id: 'evt_crue_wouri',
@@ -1219,3 +1219,9 @@ export const FREE_DUEL_AI_DECK_IDS: string[] = [
   'art_amulette_bamoun',
   'evt_nuit_ancetres',
 ];
+
+/**
+ * Soutiens dont l'effet actif se déclenche manuellement (1 fois par tour, 1 Souffle).
+ * Source unique de vérité partagée par le moteur (activateSupport) et l'UI (DuelArena).
+ */
+export const ACTIVATABLE_SUPPORT_IDS: string[] = ['esp_mvet_sagesse', 'esp_souffle_korup'];
