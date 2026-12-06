@@ -3008,12 +3008,13 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
       const strongest = [...readyAttackers].sort(
         (a, b) => getEffectiveStats(state, 'ai', b.idx).atk - getEffectiveStats(state, 'ai', a.idx).atk
       )[0];
-      return declareAttack({
+      const attack = declareAttack({
         state,
         attackerSide: 'ai',
         attackerSlot: strongest.idx,
         targetSlot: null,
       });
+      return attack.state === state ? advancePhase(state) : attack;
     }
 
     // Cas B : frappe furtive létale immédiate (Rôdeur d'Ébène)
@@ -3021,7 +3022,8 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
       if (f && CARD_MAP[f.cardId]?.canDirectAttack) {
         const eff = getEffectiveStats(state, 'ai', idx);
         if (state.player.hp <= eff.atk) {
-          return declareAttack({ state, attackerSide: 'ai', attackerSlot: idx, targetSlot: null });
+          const attack = declareAttack({ state, attackerSide: 'ai', attackerSlot: idx, targetSlot: null });
+          return attack.state === state ? advancePhase(state) : attack;
         }
       }
     }
@@ -3109,12 +3111,13 @@ export function runAiSingleStep(state: DuelState): EngineActionOutcome {
 
     if (bestPair && (bestPair as { score: number }).score > 0) {
       const chosen = bestPair as { attackerSlot: number; targetSlot: number | null };
-      return declareAttack({
+      const attack = declareAttack({
         state,
         attackerSide: 'ai',
         attackerSlot: chosen.attackerSlot,
         targetSlot: chosen.targetSlot,
       });
+      return attack.state === state ? advancePhase(state) : attack;
     }
 
     return advancePhase(state);
