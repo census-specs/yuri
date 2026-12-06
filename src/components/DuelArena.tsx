@@ -312,7 +312,7 @@ export const DuelArena: React.FC<DuelArenaProps> = ({
 
         const strikeKey = Date.now() + Math.floor(Math.random() * 1000);
         setStrikeOverlay({ key: strikeKey, info, fromX, fromY, toX, toY });
-        lastStepDelayRef.current = 2140;
+        lastStepDelayRef.current = 2420;
 
         const clearStrike = window.setTimeout(() => {
           setStrikeOverlay((curr) => (curr?.key === strikeKey ? null : curr));
