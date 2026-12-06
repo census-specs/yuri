@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="hearthGlow" cx="50%" cy="54%" r="52%">
+      <stop offset="0%" stop-color="#C85A32" stop-opacity="0.48" />
+      <stop offset="55%" stop-color="#6B2B15" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#14100E" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE08A" />
+      <stop offset="50%" stop-color="#D4A853" />
+      <stop offset="100%" stop-color="#9A7228" />
+    </linearGradient>
+    <linearGradient id="flameCore" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#B83316" />
+      <stop offset="55%" stop-color="#D96B3E" />
+      <stop offset="100%" stop-color="#FFD07B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fond obsidienne -->
+  <rect width="512" height="512" rx="108" fill="#14100E" />
+  <rect width="512" height="512" rx="108" fill="url(#hearthGlow)" />
+
+  <!-- Cadre géométrique inspiré Ndop -->
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#D4A853" stroke-opacity="0.24" stroke-width="4" />
+
+  <!-- Losange sacré extérieur -->
+  <polygon
+    points="256,74 438,256 256,438 74,256"
+    fill="#1F1814"
+    stroke="url(#goldRim)"
+    stroke-width="14"
+    stroke-linejoin="round"
+  />
+
+  <!-- Losange intérieur gravé -->
+  <polygon
+    points="256,118 394,256 256,394 118,256"
+    fill="none"
+    stroke="#D4A853"
+    stroke-opacity="0.45"
+    stroke-width="4"
+  />
+
+  <!-- Braise / Souffle central -->
+  <path
+    d="M256 154 C296 208 326 242 316 292 C308 330 284 348 256 348 C228 348 204 330 196 292 C186 242 216 208 256 154 Z"
+    fill="url(#flameCore)"
+  />
+  <circle cx="256" cy="274" r="30" fill="#F2E8D5" />
+  <circle cx="256" cy="274" r="14" fill="#C85A32" />
+</svg>
