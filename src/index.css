@@ -1052,3 +1052,19 @@
     animation-duration: 1ms !important;
   }
 }
+
+
+/* L'éclair suit le mouvement de la carte et éclate au moment du contact. */
+@keyframes yori-lightning-arc {
+  0% { stroke-dasharray: 0 220; stroke-dashoffset: 220; opacity: 0; }
+  24% { opacity: .25; }
+  62% { stroke-dasharray: 220 0; stroke-dashoffset: 0; opacity: 1; }
+  82% { opacity: .9; }
+  100% { stroke-dasharray: 220 0; stroke-dashoffset: 0; opacity: 0; }
+}
+.yori-strike-path {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: yori-lightning-arc 1120ms ease-out 260ms both !important;
+  filter: drop-shadow(0 0 6px #FFF3A1) drop-shadow(0 0 14px #FFE14D);
+}
