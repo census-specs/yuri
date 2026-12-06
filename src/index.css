@@ -1068,3 +1068,34 @@
   animation: yori-lightning-arc 1120ms ease-out 260ms both !important;
   filter: drop-shadow(0 0 6px #FFF3A1) drop-shadow(0 0 14px #FFE14D);
 }
+
+
+/* Les particules doivent naître au contact, pas avant l'arrivée de la carte. */
+.yori-element-impact > span {
+  animation-delay: var(--impact-delay, 930ms);
+}
+.yori-element-impact .flame-two,
+.yori-element-impact .water-four,
+.yori-element-impact .leaf-two,
+.yori-element-impact .bolt-two,
+.yori-element-impact .ether-two,
+.yori-element-impact .spark-two {
+  animation-delay: calc(var(--impact-delay, 930ms) + 45ms);
+}
+.yori-element-impact .flame-three,
+.yori-element-impact .water-five,
+.yori-element-impact .leaf-three,
+.yori-element-impact .bolt-three,
+.yori-element-impact .ether-three {
+  animation-delay: calc(var(--impact-delay, 930ms) + 90ms);
+}
+.yori-element-impact .water-two,
+.yori-element-impact .water-six,
+.yori-element-impact .rock-three,
+.yori-element-impact .leaf-four,
+.yori-element-impact .ether-four {
+  animation-delay: calc(var(--impact-delay, 930ms) + 70ms);
+}
+.yori-element-impact .rock-four {
+  animation-delay: calc(var(--impact-delay, 930ms) + 100ms);
+}
